@@ -82,6 +82,18 @@ $bundledLua = Build-BundledLua -RootDir $root
 $stagedMain = Join-Path $stage "main.lua"
 [IO.File]::WriteAllText($stagedMain, $bundledLua, (New-Object System.Text.UTF8Encoding $false))
 
+$uiSrc = Join-Path $root "ui"
+if (Test-Path $uiSrc) {
+    $uiDest = Join-Path $stage "ui"
+    Get-ChildItem -Path $uiSrc -Recurse -File | ForEach-Object {
+        $rel = $_.FullName.Substring($uiSrc.Length + 1)
+        if ($rel -match '^(cache)[\\/]') { return }
+        $target = Join-Path $uiDest $rel
+        New-Item -ItemType Directory -Force (Split-Path $target -Parent) | Out-Null
+        Copy-Item -Path $_.FullName -Destination $target -Force
+    }
+}
+
 Compress-Archive -Path $stage -DestinationPath $zip -Force
 $hash = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLower()
 $size = (Get-Item $zip).Length

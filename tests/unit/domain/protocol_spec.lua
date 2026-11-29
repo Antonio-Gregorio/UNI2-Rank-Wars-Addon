@@ -113,4 +113,47 @@ t.suite("domain/protocol", function()
 		t.assert_eq(protocol:describe_error(500, "E3"), "HTTP 500")
 		t.assert_eq(protocol:describe_error(502, "RAW"), "HTTP 502")
 	end)
+
+	t.test("parse_replay_set orders the replays by game", function()
+		local env = FakeEnv.new()
+		local protocol = Protocol.new(env.api.http)
+		env:set_json("SET", {
+			matchId = "M1",
+			firstTo = 2,
+			score = { 2, 1 },
+			host = "Yuko",
+			guest = "KozuP",
+			replays = {
+				{ id = "r3", gameNumber = 3, winner = "host", hostCharacter = "yuzuriha", guestCharacter = "mika" },
+				{ id = "r1", gameNumber = 1, winner = "host" },
+				{ id = "r2", gameNumber = 2, winner = "guest" },
+			},
+		})
+
+		local set = protocol:parse_replay_set("SET")
+
+		t.assert_eq(set.match, "M1")
+		t.assert_eq(set.first_to, 2)
+		t.assert_eq(set.host, "Yuko")
+		t.assert_eq(set.guest, "KozuP")
+		t.assert_eq(set.score.host, 2)
+		t.assert_eq(set.score.guest, 1)
+		t.assert_eq(#set.replays, 3)
+		t.assert_eq(set.replays[1].id, "r1")
+		t.assert_eq(set.replays[3].id, "r3")
+		t.assert_eq(set.replays[3].game, 3)
+	end)
+
+	t.test("parse_replay_set skips entries without an id and refuses an empty set", function()
+		local env = FakeEnv.new()
+		local protocol = Protocol.new(env.api.http)
+		env:set_json("PARTIAL", { matchId = "M1", replays = { { gameNumber = 1 }, { id = "r2", gameNumber = 2 } } })
+		env:set_json("EMPTY", { matchId = "M1", replays = {} })
+		env:set_json("NO_LIST", { matchId = "M1" })
+
+		t.assert_eq(#protocol:parse_replay_set("PARTIAL").replays, 1)
+		t.assert_nil(protocol:parse_replay_set("EMPTY"))
+		t.assert_nil(protocol:parse_replay_set("NO_LIST"))
+		t.assert_nil(protocol:parse_replay_set("garbage"))
+	end)
 end)

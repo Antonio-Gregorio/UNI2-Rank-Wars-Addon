@@ -85,7 +85,9 @@ local kActionValidators = {
 		return nil
 	end,
 	replay = function(link)
-		link.match = ""
+		if not is_plain_id(link.match) then
+			link.match = ""
+		end
 		if not is_plain_id(link.replay) then
 			return "the replay link has no valid replay"
 		end
@@ -172,6 +174,17 @@ function M.host_link(match, token, api)
 		match = match,
 		token = token,
 		api = api,
+	})
+end
+
+function M.guest_link(match, token, api, lobby, owner)
+	return build_link({
+		action = "join",
+		match = match,
+		token = token,
+		api = api,
+		lobby = lobby,
+		owner = owner,
 	})
 end
 

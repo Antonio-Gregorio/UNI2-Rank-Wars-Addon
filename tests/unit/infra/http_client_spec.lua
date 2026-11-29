@@ -119,4 +119,21 @@ t.suite("infra/http_client", function()
 		t.assert_false(final_answer.ok)
 		t.assert_eq(final_answer.error, "timeout")
 	end)
+
+	t.test("fetch_replay_set asks for the whole set with the replay token", function()
+		local env = FakeEnv.new()
+		local client = create_client(env, "RT", "0")
+		local answer = nil
+
+		client:fetch_replay_set("M42", function(ans)
+			answer = ans
+		end)
+		client:tick()
+		local req = env:respond_next_http(200, "{}")
+
+		t.assert_eq(req.method, "GET")
+		t.assert_eq(req.url, "https://rw.gg/api/im/v1/replays/set/M42")
+		t.assert_eq(req.headers["Authorization"], "Bearer RT")
+		t.assert_true(answer.ok)
+	end)
 end)

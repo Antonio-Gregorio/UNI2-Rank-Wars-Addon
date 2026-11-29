@@ -18,6 +18,29 @@ local kProblemEdge = { 0.957, 0.247, 0.369, 0.85 }
 local kHostStepLabels = { "Link", "Rank Wars", "Room", "Games", "Result" }
 local kGuestStepLabels = { "Link", "Rank Wars", "Join", "Games", "Result" }
 
+local kReplayStageText = {
+	downloading = "Downloading game %d",
+	waiting = "Game %d starts in the main menu",
+	playing = "Playing game %d",
+}
+
+local kOfferStatusText = {
+	accepting = "Sending your answer",
+	declining = "Sending your answer",
+	accepted = "Accepted. Waiting for the opponent",
+	waiting_host = "Both accepted. Waiting for the host to create the lobby",
+}
+
+local function format_character(slug)
+	if not slug or slug == "" then
+		return ""
+	end
+	local spaced = slug:gsub("[_-]+", " ")
+	return (spaced:gsub("(%a)([%w']*)", function(first, rest)
+		return first:upper() .. rest:lower()
+	end))
+end
+
 local kWorkingPhases = {
 	creating_test = true,
 	waiting_steam = true,
@@ -30,10 +53,17 @@ local kWorkingPhases = {
 function Window:init(session, hud, deps)
 	self.session = session
 	self.hud = hud
+	self.replay_viewer = deps.replay_viewer
+	self.matchmaking = deps.matchmaking
+	self.rank_slide = deps.rank_slide
 	self.ui = deps.ui
+	self.image = deps.image
+	self.fs = deps.fs
 	self.config = deps.config
 	self.clock = deps.clock
 	self.version_label = (deps.version and deps.version ~= "") and ("v" .. deps.version) or ""
+	self.logo = nil
+	self.logo_loaded = false
 	self.confirming = false
 	self.reason = ""
 	self.test_loaded = false
@@ -74,6 +104,22 @@ function Window:draw_pips(cx, y, wins, needed)
 	end
 end
 
+function Window:logo_id()
+	if self.logo_loaded then
+		return self.logo
+	end
+	self.logo_loaded = true
+	if not self.image or not self.image.load or not self.fs or not self.fs.addon_dir then
+		return nil
+	end
+	local path = self.fs.addon_dir() .. "\\ui\\logo.png"
+	if self.fs.exists and not self.fs.exists(path) then
+		return nil
+	end
+	self.logo = self.image.load(path, 128)
+	return self.logo
+end
+
 function Window:draw_header(view)
 	local ui = self.ui
 	local width = ui.avail_width()
@@ -83,8 +129,18 @@ function Window:draw_header(view)
 	local y2 = y + height
 
 	ui.draw_rect_filled_multi(x, y, x2, y2, kAccent, kAccentDark)
+	local pad = ui.scaled(12.0)
+	local title_x = x + pad
+	local logo = self:logo_id()
+	if logo and ui.draw_image then
+		local size = ui.scaled(30.0)
+		local ly = y + (height - size) * 0.5
+		if ui.draw_image(logo, x + pad, ly, x + pad + size, ly + size) then
+			title_x = x + pad + size + ui.scaled(8.0)
+		end
+	end
+
 	local tw, th = ui.calc_text_size("RANK WARS", 1.35)
-	local title_x = x + ui.scaled(12.0)
 	local title_y = y + (height - th) * 0.5
 	ui.draw_text(title_x, title_y, kText, "RANK WARS", 1.35)
 
@@ -208,16 +264,86 @@ function Window:draw_steps(view)
 	end
 end
 
-function Window:draw_status(view)
+function Window:draw_replay_status(set)
+	if set.can_choose then
+		return
+	end
+	local text = kReplayStageText[set.stage]
+	if text then
+		self.ui.text_wrapped(string.format(text, set.playing_game) .. self:dots())
+	end
+end
+
+function Window:draw_replay_row(row, set)
 	local ui = self.ui
-	local suffix = kWorkingPhases[view.phase] and self:dots() or ""
-	ui.text_wrapped(view.phase_text .. suffix)
+	if row.failed then
+		ui.text_warn(string.format("Game %d could not be downloaded", row.game))
+		return
+	end
+
+	local is_next = row.game == set.next_game
+	ui.begin_disabled(not set.can_choose)
+	if is_next then
+		ui.push_button_color(kAccent)
+	end
+	local pressed = ui.button(string.format("Watch game %d", row.game), ui.scaled(210.0), 0.0)
+	if is_next then
+		ui.pop_style_color(1)
+	end
+	ui.end_disabled()
+
+	if pressed then
+		self.replay_viewer:watch_game(row.index)
+	end
+	if not row.downloaded then
+		ui.same_line()
+		ui.text_muted("downloading" .. self:dots())
+	end
+end
+
+function Window:draw_replays_page(set)
+	local ui = self.ui
+	ui.dummy(0.0, ui.scaled(6.0))
+	if set.host ~= "" then
+		ui.text(set.host .. " vs " .. set.guest)
+	end
+	ui.text_muted(string.format("Watched %d of %d", set.watched, set.total))
+	self:draw_replay_status(set)
+
+	ui.dummy(0.0, ui.scaled(6.0))
+	if #set.remaining == 0 then
+		ui.text_muted("No games left in this set")
+	end
+	for _, row in ipairs(set.remaining) do
+		self:draw_replay_row(row, set)
+	end
+
+	ui.dummy(0.0, ui.scaled(6.0))
+	ui.separator()
+	if ui.small_button("Stop watching") then
+		self.replay_viewer:stop()
+	end
+end
+
+function Window:draw_status(view, hide_idle_text)
+	local ui = self.ui
+	if not (hide_idle_text and view.phase == "off") then
+		local suffix = kWorkingPhases[view.phase] and self:dots() or ""
+		ui.text_wrapped(view.phase_text .. suffix)
+	end
 
 	if view.detail ~= "" then
 		ui.text_muted(view.detail)
 	end
 	if view.last_game ~= "" then
 		ui.text_wrapped(view.last_game)
+	end
+	if view.game_points_text ~= "" then
+		ui.text_wrapped(view.game_points_text)
+	end
+	if view.points_text ~= "" then
+		local write = view.points >= 0 and ui.text_good or ui.text_warn
+		write(view.points_text)
 	end
 	if view.pending > 0 then
 		ui.text_muted(string.format("Sending %d update(s)%s", view.pending, self:dots()))
@@ -359,22 +485,171 @@ function Window:draw_test_tools()
 		self.hud:set_previewing(not preview)
 	end
 
+	if self.rank_slide and self.rank_slide:is_supported() then
+		ui.same_line()
+		if ui.button("Test rank slide", ui.scaled(150.0), 0.0) then
+			self.rank_slide:show_preview()
+		end
+	end
+
 	self:draw_test_match_form()
 end
 
-function Window:draw()
-	self:load_test_settings()
-	local view = self.session:view()
+function Window:draw_queue()
+	if not self.matchmaking or not self.matchmaking.queue_view then
+		return false
+	end
+	local queue = self.matchmaking:queue_view()
+	if not queue then
+		return false
+	end
 
-	self:draw_header(view)
+	local ui = self.ui
+	ui.dummy(0.0, ui.scaled(6.0))
+	if ui.begin_child_card("##rw_queue", kCard, kAccent, 8.0) then
+		ui.text("In queue - searching for a match" .. self:dots())
+		local chara = format_character(queue.character)
+		if chara ~= "" then
+			ui.text_muted("Character: " .. chara)
+		end
+		ui.text_muted("Waiting for an opponent. Leave the queue on Discord to cancel")
+	end
+	ui.end_child_card()
+	return true
+end
+
+function Window:draw_offer_answers()
+	local ui = self.ui
+	ui.push_button_color(kAccent)
+	local accept = ui.button("Accept", ui.scaled(150.0), 0.0)
+	ui.pop_style_color(1)
+	ui.same_line()
+	local decline = ui.button("Decline", ui.scaled(150.0), 0.0)
+
+	if accept then
+		self.matchmaking:accept()
+		return
+	end
+	if decline then
+		self.matchmaking:decline()
+	end
+end
+
+function Window:draw_offer_room_action(offer)
+	local ui = self.ui
+	local is_create = offer.status == "ready_create"
+	local label = is_create and "Create lobby" or "Join lobby"
+	local hint = is_create
+		and "Click when you are ready to create the lobby"
+		or "Click when you are ready to join the lobby"
+
+	ui.push_button_color(kAccent)
+	local pressed = ui.button(label, ui.scaled(210.0), 0.0)
+	ui.pop_style_color(1)
+	ui.text_muted(hint)
+
+	if pressed then
+		self.matchmaking:confirm_room()
+	end
+end
+
+function Window:draw_offer()
+	local offer = self.matchmaking and self.matchmaking:view() or nil
+	if not offer then
+		return false
+	end
+
+	local ui = self.ui
+	local ready = offer.status == "ready_create" or offer.status == "ready_join"
+	local edge = ready and kAccent or kCardEdge
+
+	ui.dummy(0.0, ui.scaled(6.0))
+	if ui.begin_child_card("##rw_offer", kCard, edge, 8.0) then
+		local rank = offer.opponent_rank ~= "" and (" (" .. offer.opponent_rank .. ")") or ""
+		local title
+		if offer.status == "ready_create" then
+			title = offer.opponent ~= "" and ("Match ready: " .. offer.opponent .. rank) or "Match ready"
+		elseif offer.status == "ready_join" then
+			title = offer.opponent ~= "" and ("Lobby ready: " .. offer.opponent .. rank) or "Lobby ready"
+		else
+			title = "Match found: " .. offer.opponent .. rank
+		end
+		ui.text(title)
+
+		if offer.first_to > 0 then
+			ui.text_muted(string.format("First to %d, you are the %s", offer.first_to, offer.role))
+		elseif offer.status == "ready_create" then
+			ui.text_muted("You are the host")
+		elseif offer.status == "ready_join" then
+			ui.text_muted("The host's lobby is ready")
+		end
+
+		if offer.status == "found" then
+			self:draw_offer_answers()
+		elseif ready then
+			self:draw_offer_room_action(offer)
+		else
+			ui.text_muted((kOfferStatusText[offer.status] or "") .. self:dots())
+		end
+	end
+	ui.end_child_card()
+	return true
+end
+
+function Window:draw_match_page(view)
+	local has_offer = self:draw_offer()
+	local in_queue = not has_offer and self:draw_queue()
 	self:draw_scoreboard(view)
 	self:draw_steps(view)
-	self:draw_status(view)
+	self:draw_status(view, has_offer or in_queue)
 	self:draw_error_card(view)
 	self:draw_sandbox_controls(view)
 	self:draw_abort_controls()
 	self:draw_hud_toggle()
 	self:draw_test_tools()
+end
+
+function Window:draw_tabs(view, set)
+	local ui = self.ui
+	if not ui.begin_tab_bar("##rw_tabs") then
+		return
+	end
+
+	if ui.begin_tab_item("Match") then
+		self:draw_match_page(view)
+		ui.end_tab_item()
+	end
+
+	if ui.begin_tab_item("Replays", self.replay_viewer:take_focus()) then
+		self:draw_replays_page(set)
+		ui.end_tab_item()
+	end
+
+	ui.end_tab_bar()
+end
+
+function Window:draw()
+	self:load_test_settings()
+	if self.matchmaking and self.matchmaking.on_window_draw then
+		self.matchmaking:on_window_draw()
+	end
+	local view = self.session:view()
+	local set = self.replay_viewer:view()
+
+	self:draw_header(view)
+
+	if not set then
+		self:draw_match_page(view)
+		return
+	end
+
+	if not self.ui.begin_tab_bar then
+		self:draw_replays_page(set)
+		self:draw_match_page(view)
+		return
+	end
+
+	self:draw_tabs(view, set)
 end
 
 return Window

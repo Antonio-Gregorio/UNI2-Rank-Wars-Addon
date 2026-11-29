@@ -63,4 +63,18 @@ t.suite("domain/score_tracker", function()
 		t.assert_eq(tracker.local_wins.guest, 0)
 		t.assert_false(tracker.match_loaded)
 	end)
+
+	t.test("apply_final_score never moves the score back", function()
+		local tracker = ScoreTracker.new(function()
+			return 0
+		end)
+		tracker.info.score = { host = 2, guest = 1 }
+
+		tracker:apply_final_score({ host = 1, guest = 1 })
+		t.assert_eq(tracker.info.score.host, 2)
+
+		tracker:apply_final_score({ host = 3, guest = 1 })
+		t.assert_eq(tracker.info.score.host, 3)
+		t.assert_eq(tracker.info.score.guest, 1)
+	end)
 end)

@@ -176,6 +176,14 @@ function HttpClient:create_sandbox(password, first_to, cb)
 	})
 end
 
+function HttpClient:fetch_replay_set(match_id, cb)
+	self:enqueue({
+		method = "GET",
+		path = "/replays/set/" .. match_id,
+		callback = cb,
+	})
+end
+
 function HttpClient:fetch_replay(replay_id, cb)
 	self:enqueue({
 		method = "GET",

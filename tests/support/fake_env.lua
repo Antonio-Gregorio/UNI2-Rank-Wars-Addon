@@ -101,6 +101,7 @@ local kOffsets = {
 function FakeEnv:init(opts)
 	opts = opts or {}
 	self.now_ms = opts.now_ms or 1000
+	self.language_code = opts.language or "en"
 	self.command_line = opts.command_line or ""
 	self.steam_id = opts.steam_id or "76561198000000001"
 	self.lobby = opts.lobby or "0"
@@ -147,6 +148,7 @@ function FakeEnv:init(opts)
 	self.logs = {}
 	self.warnings = {}
 	self.draw_fills = {}
+	self.draw_texts = {}
 	self.ui_texts = {}
 	self.ui_clicks = {}
 	self.ui_hovered = false
@@ -156,6 +158,18 @@ function FakeEnv:init(opts)
 	self.ui_collapsing_open = false
 	self.ui_inputs = {}
 	self.ui_slider = nil
+	self.ws_sockets = {}
+	self.ui_tab_items = {}
+	self.ui_tab_bars = 0
+	self.ws_next_id = 1
+	self.ws_connect_error = nil
+	self.rml_docs = {}
+	self.rml_next_id = 1
+	self.rml_load_error = nil
+	self.images = {}
+	self.image_next_id = 1
+	self.ui_drawn_images = {}
+	self.ui_draw_image_ready = true
 
 	self.mem_store[kOffsets.NETWORK_MENU + kOffsets.NETWORK_MENU_STATE] = 1
 	self.mem_store[kOffsets.NETWORK_MENU + kOffsets.NETWORK_MENU_LIST] = 1
@@ -186,7 +200,7 @@ function FakeEnv:build_api()
 			return "0.8.1"
 		end,
 		language = function()
-			return "en"
+			return env.language_code
 		end,
 		tr = function(s)
 			return s
@@ -445,6 +459,131 @@ function FakeEnv:build_api()
 				return env.json_map[body]
 			end,
 		},
+		ws = {
+			connect = function(url, cb)
+				if env.ws_connect_error then
+					return nil, env.ws_connect_error
+				end
+				local id = env.ws_next_id
+				env.ws_next_id = id + 1
+				env.ws_sockets[id] = { url = url, cb = cb, sent = {}, closed = false }
+				return id
+			end,
+			send = function(id, text)
+				local socket = env.ws_sockets[id]
+				if not socket or socket.closed then
+					return false
+				end
+				socket.sent[#socket.sent + 1] = text
+				return true
+			end,
+			close = function(id)
+				local socket = env.ws_sockets[id]
+				if socket then
+					socket.closed = true
+				end
+			end,
+		},
+		image = {
+			load = function(path, side)
+				local id = env.image_next_id
+				env.image_next_id = id + 1
+				env.images[id] = { path = path, side = side }
+				return id
+			end,
+		},
+		rml = {
+			load = function(path)
+				if env.rml_load_error then
+					return nil, env.rml_load_error
+				end
+				local id = env.rml_next_id
+				env.rml_next_id = id + 1
+				env.rml_docs[id] = {
+					path = path,
+					visible = false,
+					interactive = false,
+					closed = false,
+					texts = {},
+					attrs = {},
+					props = {},
+					classes = {},
+				}
+				return id
+			end,
+			show = function(id, interactive)
+				local doc = env.rml_docs[id]
+				if not doc or doc.closed then
+					return false
+				end
+				doc.visible = true
+				if interactive ~= nil then
+					doc.interactive = interactive == true
+				end
+				return true
+			end,
+			hide = function(id)
+				local doc = env.rml_docs[id]
+				if not doc or doc.closed then
+					return false
+				end
+				doc.visible = false
+				return true
+			end,
+			is_visible = function(id)
+				local doc = env.rml_docs[id]
+				return doc ~= nil and not doc.closed and doc.visible
+			end,
+			close = function(id)
+				local doc = env.rml_docs[id]
+				if doc then
+					doc.visible = false
+					doc.closed = true
+				end
+			end,
+			set_text = function(id, selector, text)
+				local doc = env.rml_docs[id]
+				if not doc or doc.closed then
+					return false
+				end
+				doc.texts[selector] = text
+				return true
+			end,
+			set_attribute = function(id, selector, name, value)
+				local doc = env.rml_docs[id]
+				if not doc or doc.closed then
+					return false
+				end
+				doc.attrs[selector] = doc.attrs[selector] or {}
+				doc.attrs[selector][name] = value
+				return true
+			end,
+			get_attribute = function(id, selector, name)
+				local doc = env.rml_docs[id]
+				if not doc or doc.closed or not doc.attrs[selector] then
+					return nil
+				end
+				return doc.attrs[selector][name]
+			end,
+			set_class = function(id, selector, cls, on)
+				local doc = env.rml_docs[id]
+				if not doc or doc.closed then
+					return false
+				end
+				doc.classes[selector] = doc.classes[selector] or {}
+				doc.classes[selector][cls] = on == true
+				return true
+			end,
+			set_property = function(id, selector, name, value)
+				local doc = env.rml_docs[id]
+				if not doc or doc.closed then
+					return false
+				end
+				doc.props[selector] = doc.props[selector] or {}
+				doc.props[selector][name] = value
+				return true
+			end,
+		},
 		draw = {
 			fill = function(x, y, w, h, colour, layer)
 				env.draw_fills[#env.draw_fills + 1] = {
@@ -460,7 +599,17 @@ function FakeEnv:build_api()
 			frame = function()
 				return true
 			end,
-			text = function()
+			text = function(align, x, y, text, colour, layer, font, scale)
+				env.draw_texts[#env.draw_texts + 1] = {
+					align = align,
+					x = x,
+					y = y,
+					text = text,
+					colour = colour,
+					layer = layer,
+					font = font,
+					scale = scale,
+				}
 				return true
 			end,
 		},
@@ -533,6 +682,16 @@ function FakeEnv:build_api()
 				return env.ui_collapsing_open
 			end,
 			set_next_item_width = function() end,
+			begin_tab_bar = function()
+				env.ui_tab_bars = env.ui_tab_bars + 1
+				return true
+			end,
+			end_tab_bar = function() end,
+			begin_tab_item = function(label, select)
+				env.ui_tab_items[#env.ui_tab_items + 1] = { label = label, select = select == true }
+				return true
+			end,
+			end_tab_item = function() end,
 			begin_disabled = function() end,
 			end_disabled = function() end,
 			is_item_hovered = function()
@@ -561,6 +720,13 @@ function FakeEnv:build_api()
 			end,
 			draw_text_centered = function(_, _, _, text)
 				env.ui_texts[#env.ui_texts + 1] = text
+			end,
+			draw_image = function(id, x1, y1, x2, y2)
+				if not env.ui_draw_image_ready then
+					return false
+				end
+				env.ui_drawn_images[#env.ui_drawn_images + 1] = { id = id, x1 = x1, y1 = y1, x2 = x2, y2 = y2 }
+				return true
 			end,
 			calc_text_size = function(t)
 				return #t * 7, 14
@@ -652,6 +818,26 @@ function FakeEnv:respond_next_http(status, body, err, sent)
 		error = err or "",
 	})
 	return item.req
+end
+
+function FakeEnv:last_socket()
+	return self.ws_sockets[self.ws_next_id - 1], self.ws_next_id - 1
+end
+
+function FakeEnv:ws_emit(id, event)
+	local socket = self.ws_sockets[id]
+	if not socket or socket.closed then
+		error("no open WebSocket " .. tostring(id), 2)
+	end
+	if event.type == "closed" then
+		socket.closed = true
+	end
+	socket.cb(event)
+end
+
+function FakeEnv:ws_message(id, key, tbl)
+	self:set_json(key, tbl)
+	self:ws_emit(id, { type = "message", data = key })
 end
 
 function FakeEnv:build_app()

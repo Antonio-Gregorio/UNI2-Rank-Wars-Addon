@@ -144,6 +144,49 @@ function Protocol:parse_game_answer(body)
 	}
 end
 
+local function parse_set_replays(raw)
+	local replays = {}
+	for _, entry in ipairs(as_table(raw)) do
+		local item = as_table(entry)
+		local id = tostring(item.id or "")
+		if id ~= "" then
+			replays[#replays + 1] = {
+				id = id,
+				game = tonumber(item.gameNumber) or 0,
+			}
+		end
+	end
+	table.sort(replays, function(a, b)
+		return a.game < b.game
+	end)
+	return replays
+end
+
+function Protocol:parse_replay_set(body)
+	local root = self:decode_object(body)
+	if not root then
+		return nil
+	end
+
+	local replays = parse_set_replays(root.replays)
+	if #replays == 0 then
+		return nil
+	end
+
+	local score = as_table(root.score)
+	return {
+		match = tostring(root.matchId or ""),
+		first_to = tonumber(root.firstTo) or 0,
+		host = tostring(root.host or ""),
+		guest = tostring(root.guest or ""),
+		score = {
+			host = tonumber(score[1]) or 0,
+			guest = tonumber(score[2]) or 0,
+		},
+		replays = replays,
+	}
+end
+
 function Protocol:parse_sandbox(body)
 	local root = self:decode_object(body)
 	if not root then

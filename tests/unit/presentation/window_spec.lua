@@ -31,6 +31,7 @@ t.suite("presentation/window", function()
 		t.assert_eq(env.ui_clipboard, "https://rw.gg/join/M5")
 		t.assert_false(app.hud:is_visible())
 		t.assert_eq(app.window.version_label, "v1.0.0")
+		t.assert_eq(env.ui_tab_bars, 0)
 		local saw_version = false
 		for _, text in ipairs(env.ui_texts) do
 			if text == "v1.0.0" then
@@ -77,5 +78,238 @@ t.suite("presentation/window", function()
 
 		t.assert_true(app.hud:is_previewing())
 		t.assert_eq(app.session:view().phase, "creating_test")
+	end)
+
+	t.test("shows the set points once Rank Wars sends them", function()
+		local env = FakeEnv.new({
+			command_line = 'uni2.exe "?action=create&match=M5&token=T5&api=https://rw.gg"',
+		})
+		local app = env:build_app()
+		app.session:initialize()
+		app.session:on_frame()
+		app.session:on_set_completed({
+			match = "M5",
+			won = true,
+			score = { host = 3, guest = 0 },
+			before = 1000,
+			after = 1030,
+			delta = 30,
+			rank_before = "C",
+			rank_after = "C+",
+		})
+
+		app.window:draw()
+
+		local saw_points = false
+		for _, text in ipairs(env.ui_texts) do
+			if text == "+30 points (1000 -> 1030), rank C -> C+" then
+				saw_points = true
+			end
+		end
+		t.assert_true(saw_points)
+	end)
+
+	t.test("offers the next game of a replay set and stops on request", function()
+		local env = FakeEnv.new()
+		local app = env:build_app()
+		local viewer = app.replay_viewer
+		env:set_json("WIN_SET", {
+			matchId = "M1",
+			host = "Yuko",
+			guest = "KozuP",
+			replays = { { id = "r1", gameNumber = 1 }, { id = "r2", gameNumber = 2 } },
+		})
+		viewer:start({ replay = "r1", match = "M1", api = "https://rw.gg", token = "RT" }, false)
+		viewer:on_frame()
+		env:respond_next_http(200, "WIN_SET")
+		viewer:on_frame()
+		env:respond_next_http(200, "BYTES_1")
+		viewer:on_frame()
+		env:respond_next_http(200, "BYTES_2")
+		env:set_scene(env.api.offsets.SCENE_MAIN_MENU, 30)
+		viewer:on_frame()
+		env.in_match = true
+		viewer:on_frame()
+		env.in_match = false
+		viewer:on_frame()
+
+		app.window:draw()
+
+		local saw_names = false
+		local saw_count = false
+		for _, text in ipairs(env.ui_texts) do
+			if text == "Yuko vs KozuP" then
+				saw_names = true
+			end
+			if text == "Watched 1 of 2" then
+				saw_count = true
+			end
+		end
+		t.assert_true(saw_names)
+		t.assert_true(saw_count)
+		t.assert_eq(env.ui_tab_items[1].label, "Match")
+		t.assert_eq(env.ui_tab_items[2].label, "Replays")
+		t.assert_true(env.ui_tab_items[2].select)
+
+		env.ui_clicks["Watch game 2"] = true
+		app.window:draw()
+		t.assert_false(env.ui_tab_items[4].select)
+		t.assert_eq(viewer:stage(), "waiting")
+
+		env.ui_clicks["Watch game 2"] = false
+		viewer:on_frame()
+		env.in_match = true
+		viewer:on_frame()
+		env.in_match = false
+		viewer:on_frame()
+		t.assert_eq(viewer:stage(), "off")
+	end)
+
+	t.test("stop watching leaves the set", function()
+		local env = FakeEnv.new()
+		local app = env:build_app()
+		local viewer = app.replay_viewer
+		env:set_json("WIN_SET2", {
+			matchId = "M1",
+			replays = { { id = "r1", gameNumber = 1 }, { id = "r2", gameNumber = 2 } },
+		})
+		viewer:start({ replay = "r1", match = "M1", api = "https://rw.gg", token = "RT" }, false)
+		viewer:on_frame()
+		env:respond_next_http(200, "WIN_SET2")
+		viewer:on_frame()
+		env:respond_next_http(200, "BYTES_1")
+		env:set_scene(env.api.offsets.SCENE_MAIN_MENU, 30)
+		viewer:on_frame()
+		env.in_match = true
+		viewer:on_frame()
+		env.in_match = false
+		viewer:on_frame()
+
+		env.ui_clicks["Stop watching"] = true
+		app.window:draw()
+
+		t.assert_eq(viewer:stage(), "off")
+	end)
+
+	t.test("an older core without tabs still shows the replays", function()
+		local env = FakeEnv.new()
+		env.api.ui.begin_tab_bar = nil
+		local app = env:build_app()
+		local viewer = app.replay_viewer
+		env:set_json("WIN_SET3", {
+			matchId = "M1",
+			replays = { { id = "r1", gameNumber = 1 }, { id = "r2", gameNumber = 2 } },
+		})
+		viewer:start({ replay = "r1", match = "M1", api = "https://rw.gg", token = "RT" }, false)
+		viewer:on_frame()
+		env:respond_next_http(200, "WIN_SET3")
+		viewer:on_frame()
+		env:respond_next_http(200, "BYTES_1")
+		viewer:on_frame()
+		env:respond_next_http(200, "BYTES_2")
+		env:set_scene(env.api.offsets.SCENE_MAIN_MENU, 30)
+		viewer:on_frame()
+		env.in_match = true
+		viewer:on_frame()
+		env.in_match = false
+		viewer:on_frame()
+
+		env.ui_clicks["Watch game 2"] = true
+		app.window:draw()
+
+		t.assert_eq(#env.ui_tab_items, 0)
+		t.assert_eq(viewer:stage(), "waiting")
+	end)
+
+	t.test("a found match can be accepted from the window", function()
+		local env = FakeEnv.new()
+		local app = env:build_app()
+		app.session:initialize()
+		app.live_link:on_frame()
+		local socket, id = env:last_socket()
+		env:ws_emit(id, { type = "open" })
+		env:ws_message(id, "W_WELCOME", { type = "welcome", player = { displayName = "Zanaylo" }, state = "idle" })
+		env:ws_message(id, "W_FOUND", {
+			type = "match.found",
+			matchId = "M1",
+			role = "guest",
+			firstTo = 5,
+			you = { accepted = false },
+			opponent = { displayName = "MILDAS", rank = "S" },
+		})
+
+		env.ui_clicks["Accept"] = true
+		app.window:draw()
+
+		local saw_offer = false
+		for _, text in ipairs(env.ui_texts) do
+			if text == "Match found: MILDAS (S)" then
+				saw_offer = true
+			end
+		end
+		t.assert_true(saw_offer)
+		t.assert_eq(socket.sent[#socket.sent], '{"matchId":"M1","type":"accept"}')
+	end)
+
+	t.test("draws the logo in the header and previews the rank slide from test tools", function()
+		local env = FakeEnv.new()
+		env.fs_store[".\\ui\\logo.png"] = "\137PNG\r\n\26\n"
+		env.config_store["RankWars.TestTools"] = 1
+		local app = env:build_app()
+
+		env.ui_clicks["Test rank slide"] = true
+		app.window:draw()
+
+		t.assert_eq(#env.ui_drawn_images, 1)
+		t.assert_eq(env.images[1].path, ".\\ui\\logo.png")
+		t.assert_true(app.rank_slide:is_playing())
+	end)
+
+	t.test("shows the queue card and requires clicking Create lobby or Join lobby", function()
+		local env = FakeEnv.new()
+		local app = env:build_app()
+		app.session:initialize()
+		app.live_link:on_frame()
+		local _, id = env:last_socket()
+		env:ws_emit(id, { type = "open" })
+		env:ws_message(id, "W_SEARCH", {
+			type = "welcome",
+			player = { displayName = "Zanaylo" },
+			state = "searching",
+			message = { type = "queue.searching", since = "2026-11-28T20:14:03.000Z", character = "hyde" },
+		})
+
+		app.window:draw()
+
+		local saw_queue = false
+		local saw_chara = false
+		for _, text in ipairs(env.ui_texts) do
+			if text:find("In queue", 1, true) then
+				saw_queue = true
+			end
+			if text == "Character: Hyde" then
+				saw_chara = true
+			end
+		end
+		t.assert_true(saw_queue)
+		t.assert_true(saw_chara)
+
+		env:ws_message(id, "W_HOST_READY", {
+			type = "match.ready",
+			matchId = "M9",
+			role = "host",
+			action = "create",
+			firstTo = 5,
+			opponent = { displayName = "MILDAS", rank = "S" },
+			room = { api = "https://rw.gg", matchId = "M9", token = "rwh_9" },
+		})
+
+		app.window:draw()
+		t.assert_eq(app.session:view().match, "")
+
+		env.ui_clicks["Create lobby"] = true
+		app.window:draw()
+		t.assert_eq(app.session:view().match, "M9")
+		t.assert_true(app.session:view().is_host)
 	end)
 end)

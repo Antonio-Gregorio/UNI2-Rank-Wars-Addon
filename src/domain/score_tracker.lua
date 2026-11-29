@@ -57,6 +57,14 @@ function ScoreTracker:apply_match(parsed)
 	return changed
 end
 
+function ScoreTracker:apply_final_score(score)
+	local current = self.info.score
+	if score.host + score.guest < current.host + current.guest then
+		return
+	end
+	self.info.score = { host = score.host, guest = score.guest }
+end
+
 function ScoreTracker:record_local_game(winner_role)
 	self.played = self.played + 1
 	self.local_wins[winner_role] = (self.local_wins[winner_role] or 0) + 1

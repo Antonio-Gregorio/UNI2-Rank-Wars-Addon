@@ -1,15 +1,20 @@
 local launch_link = require("src.domain.launch_link")
+local LiveProtocol = require("src.domain.live_protocol")
 local manifest = require("src.domain.manifest")
 local Protocol = require("src.domain.protocol")
 local ScoreTracker = require("src.domain.score_tracker")
 local HttpClient = require("src.infra.http_client")
 local LaunchWatcher = require("src.infra.launch_watcher")
+local LiveLink = require("src.infra.live_link")
 local Presence = require("src.infra.presence")
+local RankCatalog = require("src.infra.rank_catalog")
 local RoomCreator = require("src.infra.room_creator")
 local RoomFlow = require("src.infra.room_flow")
+local Matchmaking = require("src.app.matchmaking")
 local ReplayViewer = require("src.app.replay_viewer")
 local Session = require("src.app.session")
 local Hud = require("src.presentation.hud")
+local RankSlide = require("src.presentation.rank_slide")
 local Window = require("src.presentation.window")
 
 local M = {}
@@ -65,6 +70,8 @@ function M.build(env)
 		offsets = env.offsets,
 		toast = env.toast,
 		log = env.log,
+		ui = env.ui,
+		protocol = protocol,
 		client_factory = client_factory,
 		room_flow = room_flow,
 	})
@@ -74,6 +81,37 @@ function M.build(env)
 		config = env.config,
 		time = env.time,
 		launch_link = launch_link,
+	})
+
+	local addon_version = manifest.read_version(env.fs)
+	local live_protocol = LiveProtocol.new(env.http)
+	local live_link = LiveLink.new({
+		ws = env.ws,
+		steam = env.steam,
+		time = env.time,
+		log = env.log,
+		config = env.config,
+		protocol = live_protocol,
+		version = string.format("IM %s / Rank Wars %s", env.version(), addon_version),
+	})
+
+	local rank_catalog = RankCatalog.new({
+		http = env.http,
+		fs = env.fs,
+	})
+	live_link:on("welcome", function(msg)
+		local ranks = live_protocol:parse_ranks(msg)
+		if ranks then
+			rank_catalog:set(ranks)
+		end
+	end)
+
+	local rank_slide = RankSlide.new({
+		rml = env.rml,
+		clock = env.clock,
+		language = env.language,
+		catalog = rank_catalog,
+		warn = env.warn,
 	})
 
 	local presence = Presence.new(env.steam)
@@ -99,19 +137,49 @@ function M.build(env)
 		presence = presence,
 		score_tracker = tracker,
 		launch_watcher = launch_watcher,
+		live_link = live_link,
+		live_protocol = live_protocol,
+		rank_slide = rank_slide,
 	})
+
+	local matchmaking = Matchmaking.new({
+		live_link = live_link,
+		protocol = live_protocol,
+		toast = env.toast,
+		ui = env.ui,
+		log = env.log,
+		time = env.time,
+		has_match = function(match_id)
+			return session:is_current_match(match_id)
+		end,
+		has_live_match = function()
+			return session:is_live()
+		end,
+		take_link = function(link)
+			session:take_link(link, nil)
+		end,
+	})
+	matchmaking:attach()
 
 	local hud = Hud.new({
 		game = env.game,
 		draw = env.draw,
 		config = env.config,
+		has_slide = function()
+			return rank_slide:is_supported()
+		end,
 	})
 
 	local window = Window.new(session, hud, {
+		replay_viewer = replay_viewer,
+		matchmaking = matchmaking,
+		rank_slide = rank_slide,
 		ui = env.ui,
+		image = env.image,
+		fs = env.fs,
 		config = env.config,
 		clock = env.clock,
-		version = manifest.read_version(env.fs),
+		version = addon_version,
 	})
 
 	return {
@@ -121,6 +189,10 @@ function M.build(env)
 		room_flow = room_flow,
 		replay_viewer = replay_viewer,
 		launch_watcher = launch_watcher,
+		live_link = live_link,
+		rank_catalog = rank_catalog,
+		rank_slide = rank_slide,
+		matchmaking = matchmaking,
 		presence = presence,
 		tracker = tracker,
 		session = session,
@@ -144,6 +216,12 @@ function M.start(env)
 
 	env.on("frame", function()
 		app.session:on_frame()
+		app.live_link:on_frame()
+		app.rank_slide:on_frame()
+	end)
+
+	env.on("shutdown", function()
+		app.rank_slide:shutdown()
 	end)
 
 	env.on("hud", function()

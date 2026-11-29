@@ -1,0 +1,262 @@
+/*
+ * Rank Wars - slide pos-luta (RmlUi).
+ *
+ * Medidas em dp pensadas para 1920x1080: no C++, context->SetDensityIndependentPixelRatio(altura / 1080.0f).
+ * Cada estado e uma classe que o RankSlide.cpp liga na hora certa; cada classe ja traz o valor
+ * final da propriedade, e a animacao so faz o caminho ate ele (por isso nao ha animation-delay).
+ *
+ * Estados no .rw-slide:
+ *   rw-show      visivel (antes disso display: none)
+ *   rw-in        desce do topo
+ *   rw-done      contagem terminou: mostra o +/-
+ *   rw-change    1a parte da troca de rank (promocao: carrega / rebaixamento: o velho cai)
+ *   rw-reveal    2a parte: o rank novo aparece (+ raios na promocao)
+ *   rw-out       sobe de volta
+ * Tipo: rw-promote | rw-demote   Cor dos pontos: rw-up | rw-down
+ */
+
+body {
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	font-family: UNI2;
+	color: #ffffff;
+}
+
+/* ---------------------------------------------------------------- slide */
+
+.rw-slide {
+	display: none;
+	position: absolute;
+	top: 0dp;
+	width: 420dp;
+	height: 130dp;
+	background-color: rgba(12, 14, 22, 235);
+	border-radius: 0dp 0dp 14dp 14dp;
+	transform: translateY(-160dp);
+}
+.rw-left { left: 28dp; }
+.rw-right { right: 28dp; }
+
+.rw-slide.rw-show { display: block; }
+.rw-slide.rw-in {
+	transform: translateY(0dp);
+	animation: 0.45s back-out rw-slide-in;
+}
+.rw-slide.rw-out {
+	transform: translateY(-160dp);
+	animation: 0.35s cubic-in rw-slide-out;
+}
+@keyframes rw-slide-in {
+	from { transform: translateY(-160dp); }
+	to { transform: translateY(0dp); }
+}
+@keyframes rw-slide-out {
+	from { transform: translateY(0dp); }
+	to { transform: translateY(-160dp); }
+}
+
+/* Faixa fina na cor do personagem (o C++ troca o background-color). */
+.rw-accent {
+	position: absolute;
+	left: 0dp;
+	right: 0dp;
+	top: 0dp;
+	height: 3dp;
+	background-color: #d97993;
+}
+
+/* ---------------------------------------------------------------- icone do rank */
+
+.rw-rank {
+	position: absolute;
+	top: 17dp;
+	width: 96dp;
+	height: 96dp;
+}
+.rw-left .rw-rank { left: 18dp; }
+.rw-right .rw-rank { right: 18dp; }
+
+.rw-old-rank, .rw-new-rank {
+	position: absolute;
+	left: 0dp;
+	top: 0dp;
+	width: 96dp;
+	height: 96dp;
+}
+.rw-new-rank {
+	opacity: 0;
+	transform: scale(0.2);
+}
+.rw-rays {
+	position: absolute;
+	left: -52dp;
+	top: -52dp;
+	width: 200dp;
+	height: 200dp;
+	opacity: 0;
+}
+.rw-flash {
+	position: absolute;
+	left: -22dp;
+	top: -22dp;
+	width: 140dp;
+	height: 140dp;
+	opacity: 0;
+}
+
+/* ---------------------------------------------------------------- textos */
+
+.rw-info {
+	position: absolute;
+	top: 20dp;
+}
+.rw-left .rw-info { left: 132dp; right: 18dp; text-align: left; }
+.rw-right .rw-info { left: 18dp; right: 132dp; text-align: right; }
+
+.rw-name {
+	display: block;
+	font-size: 18dp;
+	font-weight: bold;
+	color: rgba(255, 255, 255, 190);
+	white-space: nowrap;
+	overflow: hidden;
+}
+.rw-pts {
+	display: block;
+	height: 46dp;
+	line-height: 46dp;
+}
+.rw-old {
+	font-size: 26dp;
+	font-weight: bold;
+	color: rgba(255, 255, 255, 115);
+}
+.rw-arrow {
+	font-size: 22dp;
+	color: rgba(255, 255, 255, 90);
+	padding: 0dp 8dp;
+}
+.rw-now {
+	font-size: 40dp;
+	font-weight: bold;
+	font-effect: shadow(0dp 2dp rgba(0, 0, 0, 160));
+}
+.rw-delta {
+	font-size: 24dp;
+	font-weight: bold;
+	padding: 0dp 10dp;
+	opacity: 0;
+}
+.rw-tag {
+	display: block;
+	font-size: 15dp;
+	font-weight: bold;
+	height: 20dp;
+	opacity: 0;
+	transform: translateY(6dp);
+}
+
+.rw-up .rw-now, .rw-up .rw-delta { color: #3be38a; }
+.rw-down .rw-now, .rw-down .rw-delta { color: #ff5a5f; }
+.rw-promote .rw-tag { color: #ffd76a; }
+.rw-demote .rw-tag { color: #ff8a8a; }
+
+/* Fim da contagem: aparece o +/- */
+.rw-done .rw-delta {
+	opacity: 1;
+	animation: 0.25s cubic-out rw-fade-in;
+}
+
+/* ---------------------------------------------------------------- promocao */
+
+/* 1) o rank velho treme e cresce */
+.rw-promote.rw-change .rw-old-rank {
+	transform: translateX(0dp) scale(1.12);
+	animation: 0.5s quadratic-in rw-charge;
+}
+@keyframes rw-charge {
+	0% { transform: translateX(0dp) scale(1); }
+	30% { transform: translateX(-2dp) scale(1.04); }
+	60% { transform: translateX(2dp) scale(1.08); }
+	100% { transform: translateX(0dp) scale(1.12); }
+}
+
+/* 2) flash, o velho some, o novo entra grande e assenta, raios girando */
+.rw-promote.rw-reveal .rw-old-rank {
+	opacity: 0;
+	transform: translateX(0dp) scale(1.5);
+	animation: 0.2s quadratic-in rw-vanish;
+}
+@keyframes rw-vanish {
+	from { opacity: 1; transform: translateX(0dp) scale(1.12); }
+	to { opacity: 0; transform: translateX(0dp) scale(1.5); }
+}
+.rw-promote.rw-reveal .rw-flash {
+	animation: 0.5s cubic-out rw-flash;
+}
+@keyframes rw-flash {
+	0% { opacity: 0; }
+	25% { opacity: 1; }
+	100% { opacity: 0; }
+}
+.rw-promote.rw-reveal .rw-new-rank {
+	opacity: 1;
+	transform: scale(1);
+	animation: 0.2s cubic-out rw-fade-in, 0.55s back-out rw-pop;
+}
+@keyframes rw-pop {
+	from { transform: scale(1.8); }
+	to { transform: scale(1); }
+}
+.rw-promote.rw-reveal .rw-rays {
+	opacity: 1;
+	animation: 0.4s cubic-out rw-fade-in, 6s linear infinite rw-spin;
+}
+@keyframes rw-spin {
+	from { transform: rotate(0deg); }
+	to { transform: rotate(360deg); }
+}
+
+/* ---------------------------------------------------------------- rebaixamento */
+
+/* 1) o rank velho cai e apaga */
+.rw-demote.rw-change .rw-old-rank,
+.rw-demote.rw-reveal .rw-old-rank {
+	opacity: 0;
+	transform: translateY(26dp) rotate(-8deg) scale(0.85);
+}
+.rw-demote.rw-change .rw-old-rank {
+	animation: 0.45s quadratic-in rw-drop;
+}
+@keyframes rw-drop {
+	from { opacity: 1; transform: translateY(0dp) rotate(0deg) scale(1); }
+	to { opacity: 0; transform: translateY(26dp) rotate(-8deg) scale(0.85); }
+}
+
+/* 2) o novo aparece sem festa */
+.rw-demote.rw-reveal .rw-new-rank {
+	opacity: 1;
+	transform: scale(1);
+	animation: 0.4s cubic-out rw-settle;
+}
+@keyframes rw-settle {
+	from { opacity: 0; transform: scale(0.85); }
+	to { opacity: 1; transform: scale(1); }
+}
+
+/* Texto PROMOVIDO / REBAIXADO (os dois casos) */
+.rw-reveal .rw-tag {
+	opacity: 1;
+	transform: translateY(0dp);
+	animation: 0.35s cubic-out rw-tag-in;
+}
+@keyframes rw-tag-in {
+	from { opacity: 0; transform: translateY(6dp); }
+	to { opacity: 1; transform: translateY(0dp); }
+}
+
+@keyframes rw-fade-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}

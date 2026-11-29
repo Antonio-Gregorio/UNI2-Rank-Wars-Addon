@@ -51,4 +51,65 @@ t.suite("presentation/hud", function()
 		end)
 		t.assert_eq(#env.draw_fills, 60)
 	end)
+
+	t.test("writes the points big, over the player's own result panel when RmlUi is unavailable", function()
+		env.api.rml = nil
+		hud = env:build_app().hud
+		env.in_match = true
+		env.is_online = true
+
+		hud:draw(function()
+			return { is_host = true, score = { host = 3, guest = 1 }, first_to = 3, points = 23 }
+		end)
+
+		t.assert_eq(#env.draw_texts, 2)
+		local shadow = env.draw_texts[1]
+		local text = env.draw_texts[2]
+		t.assert_eq(text.text, "+23 PTS")
+		t.assert_eq(text.x, 360)
+		t.assert_eq(text.align, 1)
+		t.assert_eq(text.colour, 0xFF34D15C)
+		t.assert_true(text.layer > 927)
+		t.assert_eq(text.scale, 200)
+		t.assert_eq(shadow.colour, 0xFF000000)
+		t.assert_eq(shadow.x, 362)
+	end)
+
+	t.test("lost points go under the right side in red when the player is on the right", function()
+		env.api.rml = nil
+		hud = env:build_app().hud
+		env.in_match = true
+		env.is_online = true
+		env.local_side = 1
+
+		hud:draw(function()
+			return { is_host = false, score = { host = 3, guest = 1 }, first_to = 3, points = -18 }
+		end)
+
+		t.assert_eq(env.draw_texts[2].text, "-18 PTS")
+		t.assert_eq(env.draw_texts[2].x, 920)
+		t.assert_eq(env.draw_texts[2].colour, 0xFFDC1A33)
+	end)
+
+	t.test("skips the legacy D3D9 points text when the RmlUi slide is supported", function()
+		env.in_match = true
+		env.is_online = true
+
+		hud:draw(function()
+			return { is_host = true, score = { host = 3, guest = 1 }, first_to = 3, points = 23 }
+		end)
+
+		t.assert_eq(#env.draw_texts, 0)
+	end)
+
+	t.test("no points, no text", function()
+		env.in_match = true
+		env.is_online = true
+
+		hud:draw(function()
+			return { is_host = true, score = { host = 1, guest = 0 }, first_to = 3 }
+		end)
+
+		t.assert_eq(#env.draw_texts, 0)
+	end)
 end)

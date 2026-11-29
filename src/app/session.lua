@@ -1,6 +1,8 @@
 local class = require("src.core.class")
 local cooldown = require("src.core.cooldown")
 local StateMachine = require("src.core.state_machine")
+local set_result = require("src.domain.set_result")
+local RankSlide = require("src.presentation.rank_slide")
 
 local Session = class()
 
@@ -151,6 +153,13 @@ function Session:init(deps)
 	self.presence = deps.presence
 	self.tracker = deps.score_tracker
 	self.launch_watcher = deps.launch_watcher
+	self.live_link = deps.live_link
+	self.live_protocol = deps.live_protocol
+	self.rank_slide = deps.rank_slide
+	self.completed_set = nil
+	self.game_points = nil
+	self.last_local_side = nil
+	self.slide_shown_for_game = false
 	self.match_fetch_cooldown = cooldown.Cooldown.new(kMatchFetchPollMs, deps.time)
 	self.fsm = StateMachine.new("off", kStates)
 	self.step = 0
@@ -188,6 +197,10 @@ end
 function Session:is_live()
 	local def = self.fsm:definition()
 	return self.link ~= nil and def ~= nil and def.live == true
+end
+
+function Session:has_slide()
+	return self.rank_slide ~= nil and self.rank_slide:is_supported()
 end
 
 function Session:is_host()
@@ -238,6 +251,9 @@ function Session:finish()
 	self.finished = true
 	self.show_finished_hud = self.game.in_match() == true and self:in_match_lobby()
 	self:set_phase("finished")
+	if self:current_set_result() then
+		return
+	end
 	local score = self.tracker.info.score
 	self.toast("success", kToastTitle, string.format("Match over: %d - %d", score.host, score.guest))
 end
@@ -287,7 +303,7 @@ function Session:handle_match_response(answer)
 		return
 	end
 
-	if self.fsm:is("in_match") and score_changed then
+	if self.fsm:is("in_match") and score_changed and not self:has_slide() then
 		self.toast("info", kToastTitle, string.format("Score updated: %d - %d", parsed.score.host, parsed.score.guest))
 	end
 
@@ -329,12 +345,17 @@ function Session:start_match(link)
 	self.show_finished_hud = false
 	self.error = ""
 	self.last_game = ""
+	self.game_points = nil
+	self.last_local_side = nil
+	self.slide_shown_for_game = false
 	self.tracker:reset()
 	self.room_flow:reset()
 	self.match_fetch_cooldown:reset()
 	self:set_phase("waiting_steam")
 
 	self.replay_viewer:cancel()
+	self.live_link:set_api(link.api)
+	self.live_link:wake()
 	self.ui.set_open("rank_wars", true)
 	self.log("match " .. link.match .. " as " .. self.launch_link.action_name(link.action))
 end
@@ -460,7 +481,132 @@ function Session:step_in_match()
 end
 
 function Session:initialize()
+	self.live_link:on("match.completed", function(msg)
+		self:on_set_completed(self.live_protocol:parse_completed(msg))
+	end)
+	self.live_link:on("game.reported", function(msg)
+		self:on_game_points(self.live_protocol:parse_game_points(msg))
+	end)
 	self.launch_watcher:check_initial(self.on_link_callback)
+end
+
+function Session:is_current_match(match_id)
+	return self.link ~= nil and self.link.match == match_id
+end
+
+function Session:current_set_result()
+	local result = self.completed_set
+	if not result or not self:is_current_match(result.match) then
+		return nil
+	end
+	return result
+end
+
+function Session:game_points_text()
+	local result = self.game_points
+	if not result or not self:is_current_match(result.match) then
+		return ""
+	end
+	return string.format("Game %d: %s", result.game, set_result.points_line(result))
+end
+
+local function with_accent(side, accent)
+	if not side then
+		return nil
+	end
+	return {
+		name = side.name,
+		points_before = side.points_before,
+		points_after = side.points_after,
+		rank_before = side.rank_before,
+		rank_after = side.rank_after,
+		change = side.change,
+		accent = accent,
+	}
+end
+
+function Session:resolved_local_side()
+	if self.last_local_side == 0 or self.last_local_side == 1 then
+		return self.last_local_side
+	end
+	local side = self.game.local_side()
+	return (side == 0 or side == 1) and side or 0
+end
+
+function Session:show_points_slide(result)
+	if not self.rank_slide or not self.rank_slide:is_supported() then
+		return false
+	end
+
+	local local_side = self:resolved_local_side()
+	local own_role = result.role or self.local_role
+
+	if result.players then
+		local host = with_accent(result.players.host,
+			own_role == "host" and RankSlide.kLocalAccent or RankSlide.kOpponentAccent)
+		local guest = with_accent(result.players.guest,
+			own_role == "guest" and RankSlide.kLocalAccent or RankSlide.kOpponentAccent)
+		local host_is_left = (own_role == "host") == (local_side == 0)
+		local left = host_is_left and host or guest
+		local right = host_is_left and guest or host
+		return self.rank_slide:show(left, right)
+	end
+
+	if not result.before or not result.after then
+		return false
+	end
+
+	local own_info = own_role == "guest" and self.tracker.info.guest or self.tracker.info.host
+	return self.rank_slide:show_one(local_side == 0, {
+		name = own_info and own_info.name or "",
+		points_before = result.before,
+		points_after = result.after,
+		rank_before = result.rank_before or "",
+		rank_after = result.rank_after or "",
+		change = "",
+		accent = RankSlide.kLocalAccent,
+	})
+end
+
+function Session:on_game_points(result)
+	if not result or not self:is_current_match(result.match) then
+		return
+	end
+	self.game_points = result
+	self.slide_shown_for_game = self:show_points_slide(result)
+	if not self.slide_shown_for_game and result.delta then
+		self.toast(result.delta >= 0 and "success" or "info", kToastTitle, self:game_points_text())
+	end
+end
+
+function Session:screen_points()
+	local game = self.game_points
+	if game and self:is_current_match(game.match) then
+		return game.delta
+	end
+	local result = self:current_set_result()
+	return result and result.delta or nil
+end
+
+function Session:on_set_completed(result)
+	if not result then
+		return
+	end
+
+	self.completed_set = result
+	local current = self:is_current_match(result.match)
+
+	if current and self.fsm:is("in_match") then
+		self.tracker:apply_final_score(result.score)
+		self:finish()
+	end
+
+	if current and not self.slide_shown_for_game then
+		self:show_points_slide(result)
+	end
+
+	local own_role = current and self.local_role or "host"
+	self.toast(result.won and "success" or "info", kToastTitle, set_result.summary(result, own_role))
 end
 
 function Session:on_frame()
@@ -493,6 +639,8 @@ function Session:on_frame()
 end
 
 function Session:on_game_started()
+	self.game_points = nil
+	self.slide_shown_for_game = false
 	if not self.fsm:is("in_match") or not self:in_match_lobby() then
 		return
 	end
@@ -545,9 +693,11 @@ function Session:handle_game_answer(game_num, answer)
 
 	local label = kGameResultLabels[parsed.result] or "unknown answer"
 	self.last_game = string.format("Game %d: %s", game_num, label)
-	local kind = parsed.result == "DISPUTED" and "warning" or "success"
-	local score = self.tracker.info.score
-	self.toast(kind, kToastTitle, string.format("%s\nScore %d - %d", self.last_game, score.host, score.guest))
+	if parsed.result == "DISPUTED" or not self:has_slide() then
+		local kind = parsed.result == "DISPUTED" and "warning" or "success"
+		local score = self.tracker.info.score
+		self.toast(kind, kToastTitle, string.format("%s\nScore %d - %d", self.last_game, score.host, score.guest))
+	end
 
 	if parsed.finished or self.tracker:is_decided() then
 		self:finish()
@@ -562,6 +712,8 @@ function Session:on_game_ended(report)
 	if not self.fsm:is("in_match") or self.finished or not self:in_match_lobby() or report.ending == "connection_lost" then
 		return
 	end
+
+	self.last_local_side = report.local_side
 
 	local winner_role = self:role_of_side(report.winner, report.local_side)
 	local game_num = self.tracker:record_local_game(winner_role)
@@ -605,6 +757,10 @@ function Session:view()
 	v.error = self.error
 	v.sandbox = info.sandbox
 	v.guest_link = info.join_url
+	local result = self:current_set_result()
+	v.points = result and result.delta or 0
+	v.points_text = set_result.points_line(result)
+	v.game_points_text = self:game_points_text()
 
 	return v
 end
@@ -621,6 +777,7 @@ function Session:scoreboard()
 	board.is_host = self:is_host()
 	board.score = self.tracker.info.score
 	board.first_to = self.tracker.info.first_to
+	board.points = self:screen_points()
 	return board
 end
 

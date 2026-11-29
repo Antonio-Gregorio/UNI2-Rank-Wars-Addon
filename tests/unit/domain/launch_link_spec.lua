@@ -36,11 +36,20 @@ t.suite("domain/launch_link", function()
 		t.assert_eq(jl.lobby, "109775240912345")
 		t.assert_eq(jl.owner, "76561198000000002")
 
-		local rl, rerr = launch_link.parse_launch_parameters("action=replay&match=IGNORED&replay=rep_42-a&token=RT&api=https://rw.gg")
+		local rl, rerr = launch_link.parse_launch_parameters("action=replay&match=cmv_set-1&replay=rep_42-a&token=RT&api=https://rw.gg")
 		t.assert_nil(rerr)
 		t.assert_eq(rl.action, "replay")
 		t.assert_eq(rl.replay, "rep_42-a")
+		t.assert_eq(rl.match, "cmv_set-1")
+	end)
+
+	t.test("a replay link drops a match id that cannot go into a URL", function()
+		local rl, rerr = launch_link.parse_launch_parameters("action=replay&match=../x&replay=rep_1&token=RT&api=https://rw.gg")
+		t.assert_nil(rerr)
 		t.assert_eq(rl.match, "")
+
+		local old_link = launch_link.parse_launch_parameters("action=replay&replay=rep_1&token=RT&api=https://rw.gg")
+		t.assert_eq(old_link.match, "")
 	end)
 
 	t.test("validates action, api scheme, credentials, join ids, and replay ids", function()

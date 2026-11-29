@@ -9,6 +9,10 @@ Add-on oficial do **Rank Wars** para o **UNI2 Improvement Mod** (`UNI2-IM\Addons
 - Captura de resultados e envio automático dos replays `.rep` para a API do Rank Wars com retry exponencial.
 - Placar ao vivo em pips direto no HUD da batalha (`src/presentation/hud.lua`).
 - Janela in-game no menu F1 (`Mod -> Rank Wars`), toasts de notificação, Steam Rich Presence, Replay Viewer e modo Sandbox de teste.
+- Replays do set em sequência: o **Assistir** do painel baixa todas as lutas do set (`GET /replays/set/{matchId}`) e, ao fim de cada replay, a janela oferece **Watch game N**.
+- WebSocket da API (`wss://<api>/api/im/v1/ws`): aceita/recusa partidas direto na janela, sincroniza o catálogo de ícones de rank (`welcome.ranks`) e exibe o slide animado em RmlUi com pontos ganhos/perdidos e promoção/rebaixamento após cada luta.
+
+O WebSocket e o slide em RmlUi precisam do `uni2.ws` e `uni2.rml` do UNI2-IM (núcleo 1.0.0+). Num núcleo antigo o add-on continua funcionando com fallback.
 
 ## Arquitetura
 

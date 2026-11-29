@@ -94,6 +94,16 @@ t.suite("integration/bootstrap", function()
 		t.assert_contains(game_req.url, "/games/1")
 	end)
 
+	t.test("the frame event keeps the Rank Wars WebSocket on the link's API", function()
+		dofile("main.lua")
+
+		env.events["frame"][1]()
+
+		local socket = env:last_socket()
+		t.assert_not_nil(socket)
+		t.assert_eq(socket.url, "wss://rankwars.test/api/im/v1/ws")
+	end)
+
 	t.test("bundled dist/RankWars/main.lua runs standalone with empty package.path", function()
 		local bundle_path = "dist/RankWars/main.lua"
 		local f = io.open(bundle_path, "r")

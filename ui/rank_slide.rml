@@ -1,0 +1,39 @@
+<rml>
+<head>
+	<title>Rank Wars - slide pos-luta</title>
+	<link type="text/rcss" href="rank_slide.rcss"/>
+</head>
+<body id="rw-rank-slide">
+	<!-- Jogador da esquerda da tela -->
+	<div id="rw-left" class="rw-slide rw-left">
+		<div class="rw-accent"/>
+		<div class="rw-rank">
+			<img class="rw-rays" src="img/rays.png"/>
+			<img class="rw-old-rank" src="img/rank-c.png"/>
+			<img class="rw-new-rank" src="img/rank-c.png"/>
+			<img class="rw-flash" src="img/flash.png"/>
+		</div>
+		<div class="rw-info">
+			<div class="rw-name">Jogador</div>
+			<div class="rw-pts"><span class="rw-old">0</span><span class="rw-arrow">&gt;</span><span class="rw-now">0</span><span class="rw-delta">+0</span></div>
+			<div class="rw-tag"></div>
+		</div>
+	</div>
+
+	<!-- Jogador da direita da tela (espelhado) -->
+	<div id="rw-right" class="rw-slide rw-right">
+		<div class="rw-accent"/>
+		<div class="rw-rank">
+			<img class="rw-rays" src="img/rays.png"/>
+			<img class="rw-old-rank" src="img/rank-c.png"/>
+			<img class="rw-new-rank" src="img/rank-c.png"/>
+			<img class="rw-flash" src="img/flash.png"/>
+		</div>
+		<div class="rw-info">
+			<div class="rw-name">Jogador</div>
+			<div class="rw-pts"><span class="rw-delta">+0</span><span class="rw-old">0</span><span class="rw-arrow">&gt;</span><span class="rw-now">0</span></div>
+			<div class="rw-tag"></div>
+		</div>
+	</div>
+</body>
+</rml>

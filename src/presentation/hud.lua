@@ -1,4 +1,5 @@
 local class = require("src.core.class")
+local LiveProtocol = require("src.domain.live_protocol")
 
 local Hud = class()
 
@@ -10,6 +11,16 @@ local kRadius = 5
 local kRingWidth = 1
 local kRingLayer = 286
 local kFillLayer = 287
+local kAlignCentre = 1
+local kPointsY = 348
+local kPointsLayer = 950
+local kPointsScale = 200
+local kShadowOffset = 2
+local kShadow = 0xFF000000
+local kResultPanelCentreX = {
+	[0] = 360,
+	[1] = 920,
+}
 
 local kRing = 0xE6FFFFFF
 local kOpen = 0x99000000
@@ -22,6 +33,7 @@ local kPreviewBoard = {
 	host_wins = 3,
 	guest_wins = 1,
 	first_to = 5,
+	points = 23,
 }
 
 local function pip_centre_x(side, pip, needed)
@@ -36,6 +48,7 @@ function Hud:init(deps)
 	self.game = deps.game
 	self.draw_api = deps.draw
 	self.config = deps.config
+	self.has_slide = deps.has_slide
 	self.visible = true
 	self.preview = false
 	self.loaded = false
@@ -45,6 +58,7 @@ function Hud:init(deps)
 		host_wins = 0,
 		guest_wins = 0,
 		first_to = 0,
+		points = nil,
 	}
 end
 
@@ -100,6 +114,7 @@ function Hud:resolve_board(scoreboard_fn)
 	live.host_wins = board.score.host
 	live.guest_wins = board.score.guest
 	live.first_to = board.first_to
+	live.points = board.points
 	return live
 end
 
@@ -139,6 +154,20 @@ function Hud:draw(scoreboard_fn)
 		local wins = host_side and board.host_wins or board.guest_wins
 		self:paint_side(side, wins, board.first_to, side == board.local_side)
 	end
+
+	self:write_points(board.local_side, board.points)
+end
+
+function Hud:write_points(side, points)
+	if not points or (self.has_slide and self.has_slide()) then
+		return
+	end
+
+	local x = kResultPanelCentreX[side]
+	local text = LiveProtocol.format_points(points) .. " PTS"
+	local colour = points >= 0 and kOwnWin or kRivalWin
+	self.draw_api.text(kAlignCentre, x + kShadowOffset, kPointsY + kShadowOffset, text, kShadow, kPointsLayer, nil, kPointsScale)
+	self.draw_api.text(kAlignCentre, x, kPointsY, text, colour, kPointsLayer + 1, nil, kPointsScale)
 end
 
 return Hud
