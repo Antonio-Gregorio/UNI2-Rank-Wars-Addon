@@ -1,6 +1,7 @@
 # UNI2 Rank Wars (Standalone Lua Add-on)
 
 Add-on oficial do **Rank Wars** para o **UNI2 Improvement Mod** (`UNI2-IM\Addons\RankWars`).
+**A BRAZILIAN IN HOUSE RANK SYSTEM** **DO NOT INSTALL** if you're not in the discord UNIBR server.
 
 ## Recursos
 
