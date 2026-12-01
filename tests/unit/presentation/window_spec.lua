@@ -221,7 +221,7 @@ t.suite("presentation/window", function()
 		t.assert_eq(viewer:stage(), "waiting")
 	end)
 
-	t.test("a found match can be accepted from the window", function()
+	t.test("a found match hides the opponent until accepted from the window", function()
 		local env = FakeEnv.new()
 		local app = env:build_app()
 		app.session:initialize()
@@ -241,14 +241,32 @@ t.suite("presentation/window", function()
 		env.ui_clicks["Accept"] = true
 		app.window:draw()
 
-		local saw_offer = false
+		local saw_hidden_offer = false
+		local saw_opponent = false
 		for _, text in ipairs(env.ui_texts) do
-			if text == "Match found: MILDAS (S)" then
-				saw_offer = true
+			if text == "Match found" then
+				saw_hidden_offer = true
+			end
+			if text:find("MILDAS", 1, true) then
+				saw_opponent = true
 			end
 		end
-		t.assert_true(saw_offer)
+		t.assert_true(saw_hidden_offer)
+		t.assert_false(saw_opponent)
 		t.assert_eq(socket.sent[#socket.sent], '{"matchId":"M1","type":"accept"}')
+
+		env.ui_clicks["Accept"] = false
+		env.ui_texts = {}
+		env:ws_message(id, "W_ACCEPTED", { type = "accept.result", matchId = "M1", status = "waiting" })
+		app.window:draw()
+
+		local saw_revealed_offer = false
+		for _, text in ipairs(env.ui_texts) do
+			if text == "Match found: MILDAS (S)" then
+				saw_revealed_offer = true
+			end
+		end
+		t.assert_true(saw_revealed_offer)
 	end)
 
 	t.test("draws the logo in the header and previews the rank slide from test tools", function()

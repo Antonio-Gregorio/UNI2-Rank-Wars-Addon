@@ -572,7 +572,7 @@ function Window:draw_offer()
 		elseif offer.status == "ready_join" then
 			title = offer.opponent ~= "" and ("Lobby ready: " .. offer.opponent .. rank) or "Lobby ready"
 		else
-			title = "Match found: " .. offer.opponent .. rank
+			title = offer.opponent ~= "" and ("Match found: " .. offer.opponent .. rank) or "Match found"
 		end
 		ui.text(title)
 

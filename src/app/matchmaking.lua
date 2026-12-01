@@ -20,6 +20,13 @@ local kResumableTypes = {
 	["room.ready"] = true,
 }
 
+local kOpponentVisibleStatuses = {
+	accepted = true,
+	waiting_host = true,
+	ready_create = true,
+	ready_join = true,
+}
+
 local function message_match_id(msg)
 	if type(msg) ~= "table" then
 		return ""
@@ -164,8 +171,15 @@ function Matchmaking:on_found(msg)
 	if not same_match then
 		self.status = offer.you_accepted and "accepted" or "found"
 		self.ui.set_open("rank_wars", true)
-		self.toast("info", kToastTitle, string.format("Match found against %s, first to %d. Accept it in the Rank Wars window",
-			offer.opponent, offer.first_to))
+		local notice
+		if offer.you_accepted then
+			notice = offer.opponent ~= ""
+				and string.format("Match accepted against %s, first to %d. Waiting for the opponent", offer.opponent, offer.first_to)
+				or string.format("Match accepted, first to %d. Waiting for the opponent", offer.first_to)
+		else
+			notice = string.format("Match found, first to %d. Accept it in the Rank Wars window", offer.first_to)
+		end
+		self.toast("info", kToastTitle, notice)
 		return
 	end
 
@@ -174,10 +188,30 @@ function Matchmaking:on_found(msg)
 	end
 end
 
+function Matchmaking:apply_opponent(msg)
+	if not self.offer then
+		return
+	end
+	local parsed = self.protocol:parse_offer(msg)
+	if not parsed then
+		return
+	end
+	if parsed.opponent ~= "" then
+		self.offer.opponent = parsed.opponent
+	end
+	if parsed.opponent_rank ~= "" then
+		self.offer.opponent_rank = parsed.opponent_rank
+	end
+	if parsed.first_to > 0 then
+		self.offer.first_to = parsed.first_to
+	end
+end
+
 function Matchmaking:on_accept_result(msg)
 	if not self:is_current(msg) then
 		return
 	end
+	self:apply_opponent(msg)
 	self.status = "accepted"
 end
 
@@ -185,6 +219,7 @@ function Matchmaking:on_match_accepted(msg)
 	if not self:is_current(msg) or msg.by ~= "you" then
 		return
 	end
+	self:apply_opponent(msg)
 	self.status = "accepted"
 end
 
@@ -223,6 +258,7 @@ end
 
 function Matchmaking:merge_offer(msg, match_id, role)
 	if self.offer and self.offer.match == match_id then
+		self:apply_opponent(msg)
 		return self.offer
 	end
 	local parsed = self.protocol:parse_offer(msg)
@@ -399,10 +435,11 @@ function Matchmaking:view()
 		return nil
 	end
 
+	local reveal = kOpponentVisibleStatuses[self.status] == true
 	local v = self.view_cache
 	v.status = self.status
-	v.opponent = self.offer.opponent
-	v.opponent_rank = self.offer.opponent_rank
+	v.opponent = reveal and self.offer.opponent or ""
+	v.opponent_rank = reveal and self.offer.opponent_rank or ""
 	v.first_to = self.offer.first_to
 	v.role = self.offer.role
 	return v

@@ -40,41 +40,49 @@ t.suite("app/matchmaking", function()
 		app = env:build_app()
 	end)
 
-	t.test("a found match opens the window with the opponent", function()
+	t.test("a found match hides the opponent until accepted", function()
 		local _, id = connect(env, app)
 
 		found(env, id)
 
 		local view = app.matchmaking:view()
-		t.assert_eq(view.opponent, "MILDAS")
-		t.assert_eq(view.opponent_rank, "S")
+		t.assert_eq(view.opponent, "")
+		t.assert_eq(view.opponent_rank, "")
 		t.assert_eq(view.first_to, 5)
 		t.assert_eq(view.status, "found")
 		t.assert_true(env.windows["rank_wars"].open)
-		t.assert_contains(env.toasts[#env.toasts].text, "MILDAS")
+		t.assert_nil(env.toasts[#env.toasts].text:find("MILDAS", 1, true))
+		t.assert_contains(env.toasts[#env.toasts].text, "first to 5")
 	end)
 
-	t.test("accept and decline go to the server", function()
+	t.test("accept and decline go to the server and reveal the opponent once accepted", function()
 		local socket, id = connect(env, app)
 		found(env, id)
 
 		app.matchmaking:accept()
 		t.assert_eq(socket.sent[#socket.sent], '{"matchId":"M1","type":"accept"}')
 		t.assert_eq(app.matchmaking:view().status, "accepting")
+		t.assert_eq(app.matchmaking:view().opponent, "")
 
 		env:ws_message(id, "ACCEPTED", { type = "accept.result", matchId = "M1", status = "waiting" })
 		t.assert_eq(app.matchmaking:view().status, "accepted")
+		t.assert_eq(app.matchmaking:view().opponent, "MILDAS")
+		t.assert_eq(app.matchmaking:view().opponent_rank, "S")
 
 		app.matchmaking:decline()
 		t.assert_eq(socket.sent[#socket.sent], '{"matchId":"M1","type":"decline"}')
 	end)
 
-	t.test("a match accepted on Discord shows as accepted", function()
+	t.test("a match accepted on Discord shows as accepted with the opponent", function()
 		local _, id = connect(env, app)
 
 		found(env, id, true)
 
-		t.assert_eq(app.matchmaking:view().status, "accepted")
+		local view = app.matchmaking:view()
+		t.assert_eq(view.status, "accepted")
+		t.assert_eq(view.opponent, "MILDAS")
+		t.assert_eq(view.opponent_rank, "S")
+		t.assert_contains(env.toasts[#env.toasts].text, "MILDAS")
 	end)
 
 	t.test("a cancelled match leaves the window, says why, and restores queue state when requeued", function()
