@@ -441,6 +441,17 @@ function Window:draw_hud_toggle()
 	end
 end
 
+function Window:draw_results_toggle()
+	local ui = self.ui
+	local changed, visible = ui.checkbox("Show match results", self.session:shows_results())
+	if changed then
+		self.session:set_show_results(visible)
+	end
+	if ui.is_item_hovered() then
+		ui.set_tooltip("Shows MMR, point changes, and rank updates after each game and set.")
+	end
+end
+
 function Window:draw_test_match_form()
 	if not self.session:can_start_test() then
 		return
@@ -565,7 +576,8 @@ function Window:draw_offer()
 
 	ui.dummy(0.0, ui.scaled(6.0))
 	if ui.begin_child_card("##rw_offer", kCard, edge, 8.0) then
-		local rank = offer.opponent_rank ~= "" and (" (" .. offer.opponent_rank .. ")") or ""
+		local show_rank = self.session:shows_results() and offer.opponent_rank ~= ""
+		local rank = show_rank and (" (" .. offer.opponent_rank .. ")") or ""
 		local title
 		if offer.status == "ready_create" then
 			title = offer.opponent ~= "" and ("Match ready: " .. offer.opponent .. rank) or "Match ready"
@@ -606,6 +618,7 @@ function Window:draw_match_page(view)
 	self:draw_sandbox_controls(view)
 	self:draw_abort_controls()
 	self:draw_hud_toggle()
+	self:draw_results_toggle()
 	self:draw_test_tools()
 end
 

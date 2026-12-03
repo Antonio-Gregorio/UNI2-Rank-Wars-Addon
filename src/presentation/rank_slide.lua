@@ -299,6 +299,14 @@ function RankSlide:on_frame()
 	end
 end
 
+function RankSlide:hide()
+	self:stop_side(self.sides[1])
+	self:stop_side(self.sides[2])
+	if self.doc and self.rml and self.rml.hide then
+		self.rml.hide(self.doc)
+	end
+end
+
 function RankSlide:shutdown()
 	self:stop_side(self.sides[1])
 	self:stop_side(self.sides[2])

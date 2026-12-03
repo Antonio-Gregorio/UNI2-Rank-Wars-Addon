@@ -330,4 +330,38 @@ t.suite("presentation/window", function()
 		t.assert_eq(app.session:view().match, "M9")
 		t.assert_true(app.session:view().is_host)
 	end)
+
+	t.test("hides match result values and opponent rank when Show match results is unchecked", function()
+		local env = FakeEnv.new({
+			command_line = 'uni2.exe "?action=create&match=M5&token=T5&api=https://rw.gg"',
+		})
+		local app = env:build_app()
+		app.session:initialize()
+		app.session:on_frame()
+
+		t.assert_true(app.session:shows_results())
+		env.ui_checkbox_changes["Show match results"] = false
+		app.window:draw()
+
+		t.assert_false(app.session:shows_results())
+		t.assert_eq(env.config_store["RankWars.ShowResults"], 0)
+
+		app.session:on_set_completed({
+			match = "M5",
+			won = true,
+			score = { host = 3, guest = 1 },
+			before = 1000,
+			after = 1030,
+			delta = 30,
+			rank_before = "C",
+			rank_after = "C+",
+		})
+
+		env.ui_texts = {}
+		app.window:draw()
+		for _, text in ipairs(env.ui_texts) do
+			t.assert_false(text:find("points", 1, true) ~= nil)
+			t.assert_false(text:find("1030", 1, true) ~= nil)
+		end
+	end)
 end)

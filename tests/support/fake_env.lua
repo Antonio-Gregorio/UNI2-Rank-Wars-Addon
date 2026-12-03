@@ -155,6 +155,7 @@ function FakeEnv:init(opts)
 	self.ui_tooltips = {}
 	self.ui_clipboard = nil
 	self.ui_checkbox_change = nil
+	self.ui_checkbox_changes = {}
 	self.ui_collapsing_open = false
 	self.ui_inputs = {}
 	self.ui_slider = nil
@@ -658,7 +659,12 @@ function FakeEnv:build_api()
 			small_button = function(label)
 				return env.ui_clicks[label] == true
 			end,
-			checkbox = function(_, value)
+			checkbox = function(label, value)
+				if env.ui_checkbox_changes[label] ~= nil then
+					local next_val = env.ui_checkbox_changes[label]
+					env.ui_checkbox_changes[label] = nil
+					return true, next_val
+				end
 				if env.ui_checkbox_change ~= nil then
 					local next_val = env.ui_checkbox_change
 					env.ui_checkbox_change = nil

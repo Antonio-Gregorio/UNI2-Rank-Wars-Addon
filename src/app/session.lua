@@ -140,6 +140,7 @@ function Session:init(deps)
 	self.offsets = deps.offsets
 	self.replay = deps.replay
 	self.fs = deps.fs
+	self.config = deps.config
 	self.ui = deps.ui
 	self.time = deps.time
 	self.log = deps.log
@@ -160,6 +161,8 @@ function Session:init(deps)
 	self.game_points = nil
 	self.last_local_side = nil
 	self.slide_shown_for_game = false
+	self.results_visible = true
+	self.results_loaded = false
 	self.match_fetch_cooldown = cooldown.Cooldown.new(kMatchFetchPollMs, deps.time)
 	self.fsm = StateMachine.new("off", kStates)
 	self.step = 0
@@ -201,6 +204,32 @@ end
 
 function Session:has_slide()
 	return self.rank_slide ~= nil and self.rank_slide:is_supported()
+end
+
+function Session:ensure_results_loaded()
+	if self.results_loaded then
+		return
+	end
+	self.results_loaded = true
+	if self.config and self.config.get_int then
+		self.results_visible = self.config.get_int("RankWars", "ShowResults", 1) ~= 0
+	end
+end
+
+function Session:shows_results()
+	self:ensure_results_loaded()
+	return self.results_visible
+end
+
+function Session:set_show_results(visible)
+	self:ensure_results_loaded()
+	self.results_visible = visible == true
+	if self.config and self.config.set_int then
+		self.config.set_int("RankWars", "ShowResults", self.results_visible and 1 or 0)
+	end
+	if not self.results_visible and self.rank_slide and self.rank_slide.hide then
+		self.rank_slide:hide()
+	end
 end
 
 function Session:is_host()
@@ -503,6 +532,9 @@ function Session:current_set_result()
 end
 
 function Session:game_points_text()
+	if not self:shows_results() then
+		return ""
+	end
 	local result = self.game_points
 	if not result or not self:is_current_match(result.match) then
 		return ""
@@ -534,7 +566,7 @@ function Session:resolved_local_side()
 end
 
 function Session:show_points_slide(result)
-	if not self.rank_slide or not self.rank_slide:is_supported() then
+	if not self:shows_results() or not self.rank_slide or not self.rank_slide:is_supported() then
 		return false
 	end
 
@@ -573,6 +605,10 @@ function Session:on_game_points(result)
 		return
 	end
 	self.game_points = result
+	if not self:shows_results() then
+		self.slide_shown_for_game = false
+		return
+	end
 	self.slide_shown_for_game = self:show_points_slide(result)
 	if not self.slide_shown_for_game and result.delta then
 		self.toast(result.delta >= 0 and "success" or "info", kToastTitle, self:game_points_text())
@@ -580,6 +616,9 @@ function Session:on_game_points(result)
 end
 
 function Session:screen_points()
+	if not self:shows_results() then
+		return nil
+	end
 	local game = self.game_points
 	if game and self:is_current_match(game.match) then
 		return game.delta
@@ -606,7 +645,7 @@ function Session:on_set_completed(result)
 	end
 
 	local own_role = current and self.local_role or "host"
-	self.toast(result.won and "success" or "info", kToastTitle, set_result.summary(result, own_role))
+	self.toast(result.won and "success" or "info", kToastTitle, set_result.summary(result, own_role, self:shows_results()))
 end
 
 function Session:on_frame()
@@ -757,7 +796,7 @@ function Session:view()
 	v.error = self.error
 	v.sandbox = info.sandbox
 	v.guest_link = info.join_url
-	local result = self:current_set_result()
+	local result = self:shows_results() and self:current_set_result() or nil
 	v.points = result and result.delta or 0
 	v.points_text = set_result.points_line(result)
 	v.game_points_text = self:game_points_text()

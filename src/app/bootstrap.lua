@@ -124,6 +124,7 @@ function M.build(env)
 		offsets = env.offsets,
 		replay = env.replay,
 		fs = env.fs,
+		config = env.config,
 		ui = env.ui,
 		time = env.time,
 		log = env.log,

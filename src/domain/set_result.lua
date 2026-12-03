@@ -29,11 +29,15 @@ function M.points_line(result)
 	return line .. ", " .. rank
 end
 
-function M.summary(result, own_role)
+function M.summary(result, own_role, include_points)
 	local own = own_role == "guest" and result.score.guest or result.score.host
 	local other = own_role == "guest" and result.score.host or result.score.guest
 	local verdict = result.won and "You won the set" or "You lost the set"
 	local text = string.format("%s %d - %d", verdict, own, other)
+
+	if include_points == false then
+		return text
+	end
 
 	local points = M.points_line(result)
 	if points == "" then

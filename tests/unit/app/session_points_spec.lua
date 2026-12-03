@@ -263,4 +263,34 @@ t.suite("app/session points", function()
 
 		t.assert_eq(env.rml_docs[1].texts["#rw-left .rw-old"], "1440")
 	end)
+
+	t.test("hiding match results suppresses slide, HUD points, window text, and toast points", function()
+		local env = FakeEnv.new({ command_line = kHostLink })
+		env.config_store["RankWars.ShowResults"] = 0
+		local app = env:build_app()
+		reach_in_match(env, app)
+		local id = open_live(env, app)
+		local toasts_before = #env.toasts
+
+		env:ws_message(id, "GAME_HIDDEN", {
+			type = "game.reported",
+			matchId = "M123",
+			role = "host",
+			gameNumber = 2,
+			points = { before = 1440, after = 1428 },
+			rank = { before = "BP", after = "BP" },
+		})
+
+		t.assert_nil(env.rml_docs[1])
+		t.assert_nil(app.session:scoreboard().points)
+		t.assert_eq(app.session:view().game_points_text, "")
+		t.assert_eq(#env.toasts, toasts_before)
+
+		completed(env, id)
+
+		t.assert_nil(env.rml_docs[1])
+		t.assert_nil(app.session:scoreboard().points)
+		t.assert_eq(app.session:view().points_text, "")
+		t.assert_eq(env.toasts[#env.toasts].text, "You won the set 3 - 1")
+	end)
 end)
