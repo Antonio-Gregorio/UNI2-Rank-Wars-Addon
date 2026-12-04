@@ -55,6 +55,7 @@ function Window:init(session, hud, deps)
 	self.hud = hud
 	self.replay_viewer = deps.replay_viewer
 	self.matchmaking = deps.matchmaking
+	self.match_sound = deps.match_sound
 	self.rank_slide = deps.rank_slide
 	self.ui = deps.ui
 	self.image = deps.image
@@ -71,6 +72,7 @@ function Window:init(session, hud, deps)
 	self.test_api = ""
 	self.test_password = ""
 	self.test_first_to = 0
+	self.sound_path_draft = nil
 end
 
 function Window:load_test_settings()
@@ -452,6 +454,80 @@ function Window:draw_results_toggle()
 	end
 end
 
+function Window:draw_sound_controls()
+	if not self.match_sound or not self.match_sound:is_supported() then
+		return
+	end
+
+	local ui = self.ui
+	local enabled = self.match_sound:is_enabled()
+	local changed, next_enabled = ui.checkbox("Match found sound", enabled)
+	if changed then
+		self.match_sound:set_enabled(next_enabled)
+		enabled = next_enabled
+	end
+	if ui.is_item_hovered() then
+		ui.set_tooltip("Plays UNI2's Encounter sound (or your own .wav, .ogg Vorbis, or .mp3) when a new match offer appears.")
+	end
+
+	if not enabled then
+		return
+	end
+
+	if self.match_sound:is_custom_missing() then
+		ui.text_warn("Sound file not found: " .. self.match_sound:display_name())
+	else
+		ui.text_muted("Sound: " .. self.match_sound:display_name())
+	end
+
+	local err = self.match_sound:last_error()
+	if err ~= "" then
+		ui.text_warn("Sound error: " .. err)
+	end
+
+	ui.text_muted("Supported custom files: " .. self.match_sound:supported_formats_text())
+
+	ui.set_next_item_width(ui.scaled(160.0))
+	local vol_changed, next_vol = ui.slider_int("Sound volume", self.match_sound:volume_percent(), 0, 100, "%d%%")
+	if vol_changed then
+		self.match_sound:set_volume_percent(next_vol)
+	end
+	if ui.is_item_hovered() then
+		ui.set_tooltip("Scales relative to UNI2's in-game SE volume and Windows volume mixer.")
+	end
+
+	if ui.small_button("Test sound") then
+		self.match_sound:preview()
+	end
+
+	if self.match_sound:can_browse() then
+		ui.same_line()
+		if ui.small_button("Choose audio") then
+			self.match_sound:browse()
+		end
+	end
+
+	if self.match_sound:is_custom() then
+		ui.same_line()
+		if ui.small_button("Use default") then
+			self.match_sound:reset_path()
+			self.sound_path_draft = ""
+		end
+	end
+
+	if not self.match_sound:can_browse() then
+		if self.sound_path_draft == nil then
+			self.sound_path_draft = self.match_sound:custom_path()
+		end
+		ui.set_next_item_width(-1.0)
+		local path_changed, next_path = ui.input_text("##rw_sound_path", "Custom audio path (.wav, .ogg, .mp3)", self.sound_path_draft, false)
+		if path_changed then
+			self.sound_path_draft = next_path
+			self.match_sound:set_custom_path(next_path)
+		end
+	end
+end
+
 function Window:draw_test_match_form()
 	if not self.session:can_start_test() then
 		return
@@ -619,6 +695,7 @@ function Window:draw_match_page(view)
 	self:draw_abort_controls()
 	self:draw_hud_toggle()
 	self:draw_results_toggle()
+	self:draw_sound_controls()
 	self:draw_test_tools()
 end
 
@@ -643,6 +720,9 @@ end
 
 function Window:draw()
 	self:load_test_settings()
+	if self.match_sound and self.match_sound.on_frame then
+		self.match_sound:on_frame()
+	end
 	if self.matchmaking and self.matchmaking.on_window_draw then
 		self.matchmaking:on_window_draw()
 	end

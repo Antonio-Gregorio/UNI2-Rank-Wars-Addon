@@ -141,6 +141,11 @@ function FakeEnv:init(opts)
 	self.http_queue = {}
 	self.config_store = {}
 	self.fs_store = {}
+	self.sound_plays = {}
+	self.sound_file_error = nil
+	self.sound_archive_error = nil
+	self.file_dialogs = {}
+	self.picked_file = nil
 	self.json_map = {}
 	self.mem_store = {}
 	self.abs_mem = {}
@@ -255,6 +260,15 @@ function FakeEnv:build_api()
 			end,
 			mod_root = function()
 				return "UNI2-IM"
+			end,
+			open_file = function(title, desc, exts)
+				env.file_dialogs[#env.file_dialogs + 1] = { title = title, desc = desc, exts = exts }
+				return true
+			end,
+			take_file = function()
+				local picked = env.picked_file
+				env.picked_file = nil
+				return picked
 			end,
 		},
 		mem = {
@@ -491,6 +505,32 @@ function FakeEnv:build_api()
 				env.image_next_id = id + 1
 				env.images[id] = { path = path, side = side }
 				return id
+			end,
+		},
+		sound = {
+			play_file = function(path, volume)
+				if env.sound_file_error then
+					return false, env.sound_file_error
+				end
+				env.sound_plays[#env.sound_plays + 1] = { kind = "file", path = path, volume = volume or 1.0 }
+				return true
+			end,
+			play_archive = function(folder, file, volume)
+				if env.sound_archive_error then
+					return false, env.sound_archive_error
+				end
+				env.sound_plays[#env.sound_plays + 1] = { kind = "archive", folder = folder, file = file, volume = volume or 1.0 }
+				return true
+			end,
+			stop = function() end,
+			is_playing = function()
+				return false
+			end,
+			game_volume = function()
+				return 1.0
+			end,
+			supported_formats = function()
+				return { "wav", "ogg", "mp3" }
 			end,
 		},
 		rml = {
