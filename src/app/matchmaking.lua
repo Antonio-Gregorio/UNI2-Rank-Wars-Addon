@@ -48,6 +48,7 @@ function Matchmaking:init(deps)
 	self.ui = deps.ui
 	self.log = deps.log
 	self.time = deps.time
+	self.match_sound = deps.match_sound
 	self.take_link = deps.take_link
 	self.has_match = deps.has_match
 	self.has_live_match = deps.has_live_match
@@ -171,6 +172,9 @@ function Matchmaking:on_found(msg)
 	if not same_match then
 		self.status = offer.you_accepted and "accepted" or "found"
 		self.ui.set_open("rank_wars", true)
+		if not offer.you_accepted and self.match_sound then
+			self.match_sound:play()
+		end
 		local notice
 		if offer.you_accepted then
 			notice = offer.opponent ~= ""

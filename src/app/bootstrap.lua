@@ -6,6 +6,7 @@ local ScoreTracker = require("src.domain.score_tracker")
 local HttpClient = require("src.infra.http_client")
 local LaunchWatcher = require("src.infra.launch_watcher")
 local LiveLink = require("src.infra.live_link")
+local MatchSound = require("src.infra.match_sound")
 local Presence = require("src.infra.presence")
 local RankCatalog = require("src.infra.rank_catalog")
 local RoomCreator = require("src.infra.room_creator")
@@ -143,6 +144,13 @@ function M.build(env)
 		rank_slide = rank_slide,
 	})
 
+	local match_sound = MatchSound.new({
+		fs = env.fs,
+		config = env.config,
+		sound = env.sound,
+		warn = env.warn,
+	})
+
 	local matchmaking = Matchmaking.new({
 		live_link = live_link,
 		protocol = live_protocol,
@@ -150,6 +158,7 @@ function M.build(env)
 		ui = env.ui,
 		log = env.log,
 		time = env.time,
+		match_sound = match_sound,
 		has_match = function(match_id)
 			return session:is_current_match(match_id)
 		end,
@@ -174,6 +183,7 @@ function M.build(env)
 	local window = Window.new(session, hud, {
 		replay_viewer = replay_viewer,
 		matchmaking = matchmaking,
+		match_sound = match_sound,
 		rank_slide = rank_slide,
 		ui = env.ui,
 		image = env.image,
@@ -193,6 +203,7 @@ function M.build(env)
 		live_link = live_link,
 		rank_catalog = rank_catalog,
 		rank_slide = rank_slide,
+		match_sound = match_sound,
 		matchmaking = matchmaking,
 		presence = presence,
 		tracker = tracker,
@@ -218,6 +229,7 @@ function M.start(env)
 	env.on("frame", function()
 		app.session:on_frame()
 		app.live_link:on_frame()
+		app.match_sound:on_frame()
 		app.rank_slide:on_frame()
 	end)
 

@@ -364,4 +364,48 @@ t.suite("presentation/window", function()
 			t.assert_false(text:find("1030", 1, true) ~= nil)
 		end
 	end)
+
+	t.test("configures, previews, chooses, and resets the match found sound", function()
+		local env = FakeEnv.new()
+		local app = env:build_app()
+
+		env.ui_clicks["Test sound"] = true
+		app.window:draw()
+		t.assert_eq(#env.sound_plays, 1)
+		t.assert_eq(env.sound_plays[1].kind, "archive")
+
+		env.ui_clicks["Test sound"] = false
+		env.ui_clicks["Choose audio"] = true
+		app.window:draw()
+		t.assert_eq(#env.file_dialogs, 1)
+
+		env.ui_clicks["Choose audio"] = false
+		env.fs_store["C:\\Audio\\custom.mp3"] = "ID3"
+		env.picked_file = "C:\\Audio\\custom.mp3"
+		env.ui_texts = {}
+		app.window:draw()
+		t.assert_eq(app.match_sound:custom_path(), "C:\\Audio\\custom.mp3")
+		local saw_custom = false
+		local saw_formats = false
+		for _, text in ipairs(env.ui_texts) do
+			if text == "Sound: custom.mp3" then
+				saw_custom = true
+			end
+			if text:find(".wav, .ogg (Vorbis), .mp3", 1, true) then
+				saw_formats = true
+			end
+		end
+		t.assert_true(saw_custom)
+		t.assert_true(saw_formats)
+
+		env.ui_clicks["Use default"] = true
+		app.window:draw()
+		t.assert_false(app.match_sound:is_custom())
+
+		env.ui_clicks["Use default"] = false
+		env.ui_checkbox_changes["Match found sound"] = false
+		app.window:draw()
+		t.assert_false(app.match_sound:is_enabled())
+		t.assert_eq(env.config_store["RankWars.MatchSoundEnabled"], 0)
+	end)
 end)

@@ -14,6 +14,7 @@ local specs = {
 	"tests.unit.infra.http_client_spec",
 	"tests.unit.infra.launch_watcher_spec",
 	"tests.unit.infra.live_link_spec",
+	"tests.unit.infra.match_sound_spec",
 	"tests.unit.infra.presence_spec",
 	"tests.unit.infra.rank_catalog_spec",
 	"tests.unit.infra.room_creator_spec",
