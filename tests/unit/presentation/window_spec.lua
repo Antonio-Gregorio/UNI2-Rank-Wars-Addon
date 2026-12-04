@@ -365,47 +365,129 @@ t.suite("presentation/window", function()
 		end
 	end)
 
-	t.test("configures, previews, chooses, and resets the match found sound", function()
+	local function saw_text(env, wanted)
+		for _, text in ipairs(env.ui_texts) do
+			if text == wanted then
+				return true
+			end
+		end
+		return false
+	end
+
+	t.test("Test sound previews the match found sound", function()
+		-- Arrange
 		local env = FakeEnv.new()
 		local app = env:build_app()
-
 		env.ui_clicks["Test sound"] = true
+
+		-- Act
 		app.window:draw()
+
+		-- Assert
 		t.assert_eq(#env.sound_plays, 1)
 		t.assert_eq(env.sound_plays[1].kind, "archive")
+	end)
 
-		env.ui_clicks["Test sound"] = false
+	t.test("Choose audio opens the picker and the chosen file shows up", function()
+		-- Arrange
+		local env = FakeEnv.new()
+		local app = env:build_app()
+		env.fs_store["C:\\Audio\\custom.mp3"] = "ID3"
 		env.ui_clicks["Choose audio"] = true
 		app.window:draw()
-		t.assert_eq(#env.file_dialogs, 1)
-
 		env.ui_clicks["Choose audio"] = false
-		env.fs_store["C:\\Audio\\custom.mp3"] = "ID3"
 		env.picked_file = "C:\\Audio\\custom.mp3"
 		env.ui_texts = {}
+
+		-- Act
+		app.sound_picker:on_frame()
 		app.window:draw()
-		t.assert_eq(app.match_sound:custom_path(), "C:\\Audio\\custom.mp3")
-		local saw_custom = false
+
+		-- Assert
+		t.assert_eq(#env.file_dialogs, 1)
+		t.assert_eq(app.sound_settings:path(), "C:\\Audio\\custom.mp3")
+		t.assert_true(saw_text(env, "Sound: custom.mp3"))
+	end)
+
+	t.test("Use default goes back to UNI2's Encounter sound", function()
+		-- Arrange
+		local env = FakeEnv.new()
+		local app = env:build_app()
+		env.fs_store["C:\\Audio\\custom.mp3"] = "ID3"
+		app.match_alert:choose("C:\\Audio\\custom.mp3")
+		env.ui_clicks["Use default"] = true
+
+		-- Act
+		app.window:draw()
+		env.ui_clicks["Use default"] = false
+		env.ui_texts = {}
+		app.window:draw()
+
+		-- Assert
+		t.assert_false(app.match_alert:is_custom())
+		t.assert_true(saw_text(env, "Sound: UNI2 Encounter (default)"))
+	end)
+
+	t.test("a missing file is flagged in the window", function()
+		-- Arrange
+		local env = FakeEnv.new()
+		env.config_store["RankWars.MatchSoundPath"] = "C:\\Missing\\deleted.ogg"
+		local app = env:build_app()
+
+		-- Act
+		app.window:draw()
+
+		-- Assert
+		t.assert_true(saw_text(env, "Sound file not found: deleted.ogg"))
+	end)
+
+	t.test("unticking the box switches the sound off", function()
+		-- Arrange
+		local env = FakeEnv.new()
+		local app = env:build_app()
+		env.ui_checkbox_changes["Match found sound"] = false
+
+		-- Act
+		app.window:draw()
+
+		-- Assert
+		t.assert_false(app.sound_settings:is_enabled())
+		t.assert_eq(env.config_store["RankWars.MatchSoundEnabled"], 0)
+	end)
+
+	t.test("the volume is saved once the slider is let go", function()
+		-- Arrange
+		local env = FakeEnv.new()
+		local app = env:build_app()
+		env.ui_slider = 40
+
+		-- Act
+		app.window:draw()
+		local while_dragging = env.config_store["RankWars.MatchSoundVolume"]
+		env.ui_slider = nil
+		app.window:draw()
+
+		-- Assert
+		t.assert_nil(while_dragging)
+		t.assert_eq(env.config_store["RankWars.MatchSoundVolume"], 40)
+	end)
+
+	t.test("the formats are listed in the Choose audio tooltip", function()
+		-- Arrange
+		local env = FakeEnv.new()
+		local app = env:build_app()
+		env.ui_hovered = true
+
+		-- Act
+		app.window:draw()
+
+		-- Assert
 		local saw_formats = false
-		for _, text in ipairs(env.ui_texts) do
-			if text == "Sound: custom.mp3" then
-				saw_custom = true
-			end
-			if text:find(".wav, .ogg (Vorbis), .mp3", 1, true) then
+		for _, tip in ipairs(env.ui_tooltips) do
+			if tip:find(".wav, .ogg (Vorbis) or .mp3", 1, true) then
 				saw_formats = true
 			end
 		end
-		t.assert_true(saw_custom)
 		t.assert_true(saw_formats)
-
-		env.ui_clicks["Use default"] = true
-		app.window:draw()
-		t.assert_false(app.match_sound:is_custom())
-
-		env.ui_clicks["Use default"] = false
-		env.ui_checkbox_changes["Match found sound"] = false
-		app.window:draw()
-		t.assert_false(app.match_sound:is_enabled())
-		t.assert_eq(env.config_store["RankWars.MatchSoundEnabled"], 0)
 	end)
 end)

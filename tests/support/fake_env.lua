@@ -146,6 +146,8 @@ function FakeEnv:init(opts)
 	self.sound_archive_error = nil
 	self.file_dialogs = {}
 	self.picked_file = nil
+	self.file_dialog_cancelled = false
+	self.fs_exists_calls = 0
 	self.json_map = {}
 	self.mem_store = {}
 	self.abs_mem = {}
@@ -250,6 +252,7 @@ function FakeEnv:build_api()
 				return true
 			end,
 			exists = function(p)
+				env.fs_exists_calls = env.fs_exists_calls + 1
 				return env.fs_store[p] ~= nil
 			end,
 			mkdir = function()
@@ -266,6 +269,10 @@ function FakeEnv:build_api()
 				return true
 			end,
 			take_file = function()
+				if env.file_dialog_cancelled then
+					env.file_dialog_cancelled = false
+					return false
+				end
 				local picked = env.picked_file
 				env.picked_file = nil
 				return picked
