@@ -864,7 +864,6 @@ function FakeEnv:set_json(body, tbl)
 	return body
 end
 
---- Fires an RmlUi event registered with rml.on (default: click).
 function FakeEnv:rml_fire(id, selector, event)
 	local doc = self.rml_docs[id]
 	local fn = doc and doc.handlers[selector .. "|" .. (event or "click")]

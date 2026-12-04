@@ -1,14 +1,8 @@
 local class = require("src.core.class")
 
--- Every Rank Wars action that starts something (match link, accept from the window, replay, test
--- match) goes through here. With a newer IM out, the update screen shows first; the action only
--- runs if the player chooses to continue. With no answer yet from GitHub (first launch, nothing
--- cached) the action waits a moment for it instead of slipping past the warning.
-
 local UpdateGate = class()
 
 local kWaitMs = 4000
--- After "continue", the rest of the same flow (accept -> match link -> room) does not ask again.
 local kGraceMs = 15 * 60 * 1000
 local kToastTitle = "Rank Wars"
 
@@ -26,14 +20,12 @@ function UpdateGate:waiting_answer()
 	return self.release:is_pending() and not self.release:is_known()
 end
 
---- Runs fn now, after the update screen, or once the release check answers.
 function UpdateGate:run(label, fn)
 	if not self.release then
 		fn()
 		return
 	end
 	if self:waiting_answer() then
-		-- Only the latest action waits: an older one would start something the player moved on from.
 		self.queued = { label = label, fn = fn, deadline = self.time() + kWaitMs }
 		return
 	end
@@ -61,7 +53,6 @@ function UpdateGate:decide(label, fn)
 		return
 	end
 
-	-- No RmlUi (old core): a toast is all there is, and the action goes on.
 	if self.toast then
 		self.toast("warning", kToastTitle, string.format("UNI2 Improvement Mod %s is out (you have %s). Update it in UNI2ModLoader.", tostring(info.latest), tostring(info.current)))
 	end

@@ -1,10 +1,6 @@
 local class = require("src.core.class")
 local ImVersion = require("src.domain.im_version")
 
--- Latest stable UNI2 Improvement Mod release, read from GitHub. The IM core checks its own updates
--- but does not hand the answer to Lua, so the add-on asks the same release list. The last answer
--- is kept in the mod config so the next launch knows it before the request comes back.
-
 local ImRelease = class()
 
 local kReleasesUrl = "https://api.github.com/repos/Zanaylo/UNI2-Improvement-Mod/releases?per_page=20"
@@ -59,7 +55,6 @@ function ImRelease:is_pending()
 	return self.pending
 end
 
---- A latest version is known (from this launch or from the cache).
 function ImRelease:is_known()
 	return self.latest ~= nil
 end

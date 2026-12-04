@@ -4,7 +4,6 @@
 	<link type="text/rcss" href="update_notice.rcss"/>
 </head>
 <body id="rw-update-notice">
-	<!-- Texts come from src/presentation/update_notice.lua (pt / es / en). -->
 	<div id="rw-upd" class="rw-upd">
 		<div class="rw-upd-card">
 			<div class="rw-upd-bar"/>

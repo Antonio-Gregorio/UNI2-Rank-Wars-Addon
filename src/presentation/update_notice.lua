@@ -1,8 +1,5 @@
 local class = require("src.core.class")
 
--- "Update the IM" screen (RmlUi, ui/update_notice.rml). Interactive: it takes the mouse while open.
--- Close is the main button; "continue anyway" runs the action that was waiting.
-
 local UpdateNotice = class()
 
 local kDocumentPath = "ui/update_notice.rml"
@@ -108,7 +105,6 @@ function UpdateNotice:ensure_loaded()
 	return true
 end
 
---- Opens the screen. false when RmlUi is not there (the caller falls back to a toast).
 function UpdateNotice:show(info, handlers)
 	if not self:ensure_loaded() then
 		return false
@@ -123,7 +119,6 @@ function UpdateNotice:show(info, handlers)
 	rml.set_text(doc, "#rw-upd-current", "v" .. tostring(info.current or "?"))
 	rml.set_text(doc, "#rw-upd-latest", "v" .. tostring(info.latest or "?"))
 	rml.set_class(doc, "#rw-upd-copy", "rw-copied", false)
-	-- Off and on again so the entrance animation plays every time.
 	rml.set_class(doc, "#rw-upd", "rw-in", false)
 	rml.show(doc, true)
 	rml.set_class(doc, "#rw-upd", "rw-in", true)

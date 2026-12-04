@@ -28,7 +28,6 @@ local kStates = {
 			self:step_silence()
 		end,
 	},
-	-- Waiting for the account owner to approve this game in the Discord DM.
 	pairing = {
 		on_update = function(self)
 			self:step_ready()
@@ -103,7 +102,6 @@ local kAuthProblems = {
 	UPDATE_REQUIRED = "update",
 }
 
--- What the window shows about authorizing this game: nil when there is nothing to say.
 function LiveLink:auth_view()
 	if self.fsm:is("pairing") then
 		return { state = "pairing" }
@@ -258,8 +256,6 @@ function LiveLink:on_open()
 	self.fsm:transition("greeting", self)
 end
 
--- The server does not trust the SteamID alone: a game without an approved token waits here until
--- the account owner answers the Discord DM. The token is kept from now on, approved or not yet.
 function LiveLink:on_auth_pending(msg)
 	if type(msg.token) == "string" and msg.token ~= "" then
 		self:save_token(msg.token)

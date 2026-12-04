@@ -122,7 +122,6 @@ function M.build(env)
 		warn = env.warn,
 	})
 
-	-- Newer IM out? Every Rank Wars action asks first (RmlUi screen, toast on an old core).
 	local im_release = ImRelease.new({
 		http = env.http,
 		config = env.config,
@@ -271,7 +270,6 @@ function M.start(env)
 		app.window:draw()
 	end)
 
-	-- Ask GitHub before the launch link is read, so a match opened from Discord can be warned.
 	app.im_release:refresh()
 	app.session:initialize()
 

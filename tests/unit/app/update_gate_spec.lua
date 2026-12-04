@@ -62,12 +62,10 @@ t.suite("app/update_gate", function()
 		t.assert_false(doc.visible)
 		t.assert_false(notice:is_visible())
 
-		-- Same flow right after (accept -> match link): no second screen.
 		gate:run("join", function() ran = ran + 1 end)
 		t.assert_eq(ran, 2)
 		t.assert_false(doc.visible)
 
-		-- Later on it asks again.
 		env:advance(16 * 60 * 1000)
 		gate:run("create", function() ran = ran + 1 end)
 		t.assert_eq(ran, 2)

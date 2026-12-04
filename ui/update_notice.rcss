@@ -1,11 +1,3 @@
-/*
- * Rank Wars - "update the IM" screen (RmlUi).
- *
- * Same palette as the Rank Wars panel: near-black glass, neon green accent (the RW shield),
- * red for what is outdated. Sizes in dp for 1920x1080 (the host scales by height / 1080).
- * The Lua side toggles .rw-in on #rw-upd to replay the entrance and .rw-copied on the copy button.
- */
-
 body {
 	width: 100%;
 	height: 100%;
@@ -15,8 +7,6 @@ body {
 
 div { display: block; }
 span { display: inline; }
-
-/* ---------------------------------------------------------------- backdrop */
 
 .rw-upd {
 	position: absolute;
@@ -31,8 +21,6 @@ span { display: inline; }
 	from { opacity: 0; }
 	to { opacity: 1; }
 }
-
-/* ---------------------------------------------------------------- card */
 
 .rw-upd-card {
 	position: absolute;
@@ -55,7 +43,6 @@ span { display: inline; }
 	to { transform: translateY(0dp) scale(1); opacity: 1; }
 }
 
-/* Green neon line on top (the D3D9 renderer has no shaders/filters: no box-shadow or radial gradients). */
 .rw-upd-bar {
 	position: absolute;
 	left: 0dp;
@@ -64,8 +51,6 @@ span { display: inline; }
 	height: 4dp;
 	decorator: horizontal-gradient(#16a34aff #4ade80ff);
 }
-
-/* ---------------------------------------------------------------- header */
 
 .rw-upd-head {
 	height: 72dp;
@@ -102,8 +87,6 @@ span { display: inline; }
 	color: #ffffff;
 	margin-bottom: 18dp;
 }
-
-/* ---------------------------------------------------------------- versions */
 
 .rw-upd-versions {
 	height: 78dp;
@@ -151,8 +134,6 @@ span { display: inline; }
 	color: #22c55e;
 }
 
-/* ---------------------------------------------------------------- text */
-
 .rw-upd-body {
 	font-size: 18dp;
 	line-height: 26dp;
@@ -169,8 +150,6 @@ span { display: inline; }
 	border: 1dp rgba(255, 255, 255, 18);
 	margin-bottom: 22dp;
 }
-
-/* ---------------------------------------------------------------- buttons */
 
 .rw-upd-actions {
 	height: 46dp;
@@ -206,7 +185,6 @@ span { display: inline; }
 	border-color: rgba(34, 197, 94, 140);
 }
 
-/* Continuing is possible, but it should not look like the right choice. */
 .rw-btn-link {
 	float: left;
 	margin-left: 0dp;

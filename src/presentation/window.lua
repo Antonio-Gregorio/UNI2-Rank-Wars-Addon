@@ -708,7 +708,6 @@ local kAuthText = {
 	update = "Update the Rank Wars add-on to connect",
 }
 
--- The server only talks to games the account owner approved in the Discord DM.
 function Window:draw_live_auth()
 	local auth = self.live_link and self.live_link.auth_view and self.live_link:auth_view() or nil
 	if not auth then

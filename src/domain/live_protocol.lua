@@ -77,8 +77,6 @@ function LiveProtocol:init(json)
 	self.json = json
 end
 
--- token: the one this game got when the account owner approved it on Discord ("" = none yet,
--- the server then asks the owner and answers auth.pending with a new token).
 function LiveProtocol:hello(steam_id, version, token)
 	return self.json.json_encode({
 		type = "hello",

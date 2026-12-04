@@ -1,7 +1,6 @@
 local t = require("tests.support.runner")
 local FakeEnv = require("tests.support.fake_env")
 
--- The add-on asks GitHub for the latest IM first; the launch link waits for that answer.
 local function answer_im_check(env, version)
 	local req = env:respond_next_http(200, env:set_json("IM_RELEASES_" .. version, {
 		{ tag_name = "v" .. version, draft = false, prerelease = false, html_url = "https://github.com/Zanaylo/UNI2-Improvement-Mod/releases/tag/v" .. version },

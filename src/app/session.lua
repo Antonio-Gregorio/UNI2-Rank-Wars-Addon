@@ -157,7 +157,6 @@ function Session:init(deps)
 	self.live_link = deps.live_link
 	self.live_protocol = deps.live_protocol
 	self.rank_slide = deps.rank_slide
-	-- Optional: asks to update the IM before a link or a test match starts anything.
 	self.update_gate = deps.update_gate
 	self.completed_set = nil
 	self.game_points = nil
@@ -890,7 +889,6 @@ function Session:handle_sandbox_response(answer)
 	self:start_match(link)
 end
 
---- Runs fn after the IM update check (and its warning screen, if the IM is outdated).
 function Session:guarded(label, fn)
 	if self.update_gate then
 		self.update_gate:run(label, fn)

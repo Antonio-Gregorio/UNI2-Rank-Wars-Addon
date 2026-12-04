@@ -1,5 +1,3 @@
--- UNI2 Improvement Mod versions: "1.0.2", "v1.0.3", "1.0.3-beta". Only the numbers count.
-
 local M = {}
 
 function M.parse(text)
@@ -17,7 +15,6 @@ function M.parse(text)
 	return parts
 end
 
---- "1.0.2" (no leading v, no suffix), or nil when it is not a version.
 function M.clean(text)
 	local parts = M.parse(text)
 	if not parts then
@@ -26,7 +23,6 @@ function M.clean(text)
 	return table.concat(parts, ".")
 end
 
---- -1 (a < b), 0 or 1. nil when either is not a version.
 function M.compare(a, b)
 	local pa, pb = M.parse(a), M.parse(b)
 	if not pa or not pb then
@@ -41,8 +37,6 @@ function M.compare(a, b)
 	return 0
 end
 
---- Highest stable release in a GitHub API release list (no drafts, no prereleases).
---- Returns { version, page } or nil.
 function M.latest_stable(releases)
 	if type(releases) ~= "table" then
 		return nil
