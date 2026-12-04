@@ -49,6 +49,8 @@ function Matchmaking:init(deps)
 	self.log = deps.log
 	self.time = deps.time
 	self.take_link = deps.take_link
+	-- Optional: asks to update the IM before accepting.
+	self.update_gate = deps.update_gate
 	self.has_match = deps.has_match
 	self.has_live_match = deps.has_live_match
 	self.queue = nil
@@ -387,7 +389,17 @@ function Matchmaking:accept()
 	if not self.offer then
 		return
 	end
-	self:send(self.protocol:accept(self.offer.match), "accepting")
+	local function send()
+		-- The offer may have expired while the update screen was open.
+		if self.offer then
+			self:send(self.protocol:accept(self.offer.match), "accepting")
+		end
+	end
+	if self.update_gate then
+		self.update_gate:run("accept", send)
+		return
+	end
+	send()
 end
 
 function Matchmaking:decline()

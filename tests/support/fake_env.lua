@@ -509,8 +509,17 @@ function FakeEnv:build_api()
 					attrs = {},
 					props = {},
 					classes = {},
+					handlers = {},
 				}
 				return id
+			end,
+			on = function(id, selector, event, fn)
+				local doc = env.rml_docs[id]
+				if not doc or doc.closed then
+					return false
+				end
+				doc.handlers[selector .. "|" .. event] = fn
+				return true
 			end,
 			show = function(id, interactive)
 				local doc = env.rml_docs[id]
@@ -806,6 +815,16 @@ end
 function FakeEnv:set_json(body, tbl)
 	self.json_map[body] = tbl
 	return body
+end
+
+--- Fires an RmlUi event registered with rml.on (default: click).
+function FakeEnv:rml_fire(id, selector, event)
+	local doc = self.rml_docs[id]
+	local fn = doc and doc.handlers[selector .. "|" .. (event or "click")]
+	if not fn then
+		error("no rml handler for " .. selector, 2)
+	end
+	fn({ type = event or "click", target = selector, value = "" })
 end
 
 function FakeEnv:pop_http()

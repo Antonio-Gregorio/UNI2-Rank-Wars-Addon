@@ -4,6 +4,7 @@ local manifest = require("src.domain.manifest")
 local Protocol = require("src.domain.protocol")
 local ScoreTracker = require("src.domain.score_tracker")
 local HttpClient = require("src.infra.http_client")
+local ImRelease = require("src.infra.im_release")
 local LaunchWatcher = require("src.infra.launch_watcher")
 local LiveLink = require("src.infra.live_link")
 local Presence = require("src.infra.presence")
@@ -13,8 +14,10 @@ local RoomFlow = require("src.infra.room_flow")
 local Matchmaking = require("src.app.matchmaking")
 local ReplayViewer = require("src.app.replay_viewer")
 local Session = require("src.app.session")
+local UpdateGate = require("src.app.update_gate")
 local Hud = require("src.presentation.hud")
 local RankSlide = require("src.presentation.rank_slide")
+local UpdateNotice = require("src.presentation.update_notice")
 local Window = require("src.presentation.window")
 
 local M = {}
@@ -91,6 +94,7 @@ function M.build(env)
 		time = env.time,
 		log = env.log,
 		config = env.config,
+		toast = env.toast,
 		protocol = live_protocol,
 		version = string.format("IM %s / Rank Wars %s", env.version(), addon_version),
 	})
@@ -112,6 +116,28 @@ function M.build(env)
 		language = env.language,
 		catalog = rank_catalog,
 		warn = env.warn,
+	})
+
+	-- Newer IM out? Every Rank Wars action asks first (RmlUi screen, toast on an old core).
+	local im_release = ImRelease.new({
+		http = env.http,
+		config = env.config,
+		time = env.time,
+		log = env.log,
+		current_version = env.version(),
+	})
+	local update_notice = UpdateNotice.new({
+		rml = env.rml,
+		language = env.language,
+		set_clipboard = env.ui and env.ui.set_clipboard,
+		warn = env.warn,
+	})
+	local update_gate = UpdateGate.new({
+		release = im_release,
+		notice = update_notice,
+		time = env.time,
+		toast = env.toast,
+		log = env.log,
 	})
 
 	local presence = Presence.new(env.steam)
@@ -141,6 +167,7 @@ function M.build(env)
 		live_link = live_link,
 		live_protocol = live_protocol,
 		rank_slide = rank_slide,
+		update_gate = update_gate,
 	})
 
 	local matchmaking = Matchmaking.new({
@@ -159,6 +186,7 @@ function M.build(env)
 		take_link = function(link)
 			session:take_link(link, nil)
 		end,
+		update_gate = update_gate,
 	})
 	matchmaking:attach()
 
@@ -175,6 +203,7 @@ function M.build(env)
 		replay_viewer = replay_viewer,
 		matchmaking = matchmaking,
 		rank_slide = rank_slide,
+		live_link = live_link,
 		ui = env.ui,
 		image = env.image,
 		fs = env.fs,
@@ -193,6 +222,9 @@ function M.build(env)
 		live_link = live_link,
 		rank_catalog = rank_catalog,
 		rank_slide = rank_slide,
+		im_release = im_release,
+		update_notice = update_notice,
+		update_gate = update_gate,
 		matchmaking = matchmaking,
 		presence = presence,
 		tracker = tracker,
@@ -213,9 +245,13 @@ function M.start(env)
 		app.window:draw()
 	end)
 
+	-- Ask GitHub before the launch link is read, so a match opened from Discord can be warned.
+	app.im_release:refresh()
 	app.session:initialize()
 
 	env.on("frame", function()
+		app.im_release:on_frame()
+		app.update_gate:on_frame()
 		app.session:on_frame()
 		app.live_link:on_frame()
 		app.rank_slide:on_frame()
@@ -223,6 +259,7 @@ function M.start(env)
 
 	env.on("shutdown", function()
 		app.rank_slide:shutdown()
+		app.update_notice:shutdown()
 	end)
 
 	env.on("hud", function()
