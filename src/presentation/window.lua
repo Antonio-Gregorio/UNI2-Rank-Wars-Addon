@@ -41,6 +41,13 @@ local function format_character(slug)
 	end))
 end
 
+local kDefaultSoundName = "UNI2 Encounter (default)"
+local kSoundVolumeWidth = 160.0
+
+local function file_name(path)
+	return path:match("([^\\/]+)$") or path
+end
+
 local kWorkingPhases = {
 	creating_test = true,
 	waiting_steam = true,
@@ -55,6 +62,9 @@ function Window:init(session, hud, deps)
 	self.hud = hud
 	self.replay_viewer = deps.replay_viewer
 	self.matchmaking = deps.matchmaking
+	self.match_alert = deps.match_alert
+	self.sound_settings = deps.sound_settings
+	self.sound_picker = deps.sound_picker
 	self.rank_slide = deps.rank_slide
 	self.live_link = deps.live_link
 	self.ui = deps.ui
@@ -453,6 +463,87 @@ function Window:draw_results_toggle()
 	end
 end
 
+function Window:draw_sound_source()
+	local ui = self.ui
+	local path = self.sound_settings:path()
+	local name = path == "" and kDefaultSoundName or file_name(path)
+
+	if self.match_alert:is_custom_missing() then
+		ui.text_warn("Sound file not found: " .. name)
+	else
+		ui.text_muted("Sound: " .. name)
+	end
+
+	local err = self.match_alert:last_error()
+	if err ~= "" then
+		ui.text_warn("Sound error: " .. err)
+	end
+end
+
+function Window:draw_sound_volume()
+	local ui = self.ui
+	local settings = self.sound_settings
+
+	ui.set_next_item_width(ui.scaled(kSoundVolumeWidth))
+	local changed, volume = ui.slider_int("Sound volume", settings:volume_percent(), 0, 100, "%d%%")
+	if changed then
+		settings:set_volume_percent(volume)
+	else
+		settings:commit_volume()
+	end
+	if ui.is_item_hovered() then
+		ui.set_tooltip("Volume of the match found sound. It follows the game's SE volume.")
+	end
+end
+
+function Window:draw_sound_buttons()
+	local ui = self.ui
+
+	if ui.small_button("Test sound") then
+		self.match_alert:preview()
+	end
+
+	if self.sound_picker:can_browse() then
+		ui.same_line()
+		if ui.small_button("Choose audio") then
+			self.sound_picker:browse()
+		end
+		if ui.is_item_hovered() then
+			ui.set_tooltip("Pick your own sound: .wav, .ogg (Vorbis) or .mp3.")
+		end
+	end
+
+	if self.match_alert:is_custom() then
+		ui.same_line()
+		if ui.small_button("Use default") then
+			self.match_alert:use_default()
+		end
+	end
+end
+
+function Window:draw_sound_controls()
+	if not self.match_alert or not self.match_alert:is_supported() then
+		return
+	end
+
+	local ui = self.ui
+	local changed, enabled = ui.checkbox("Match found sound", self.sound_settings:is_enabled())
+	if changed then
+		self.sound_settings:set_enabled(enabled)
+	end
+	if ui.is_item_hovered() then
+		ui.set_tooltip("Plays a sound when a match is found. Default: on.")
+	end
+
+	if not self.sound_settings:is_enabled() then
+		return
+	end
+
+	self:draw_sound_source()
+	self:draw_sound_volume()
+	self:draw_sound_buttons()
+end
+
 function Window:draw_test_match_form()
 	if not self.session:can_start_test() then
 		return
@@ -648,6 +739,7 @@ function Window:draw_match_page(view)
 	self:draw_abort_controls()
 	self:draw_hud_toggle()
 	self:draw_results_toggle()
+	self:draw_sound_controls()
 	self:draw_test_tools()
 end
 

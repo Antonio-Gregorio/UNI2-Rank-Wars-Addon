@@ -7,10 +7,13 @@ local HttpClient = require("src.infra.http_client")
 local ImRelease = require("src.infra.im_release")
 local LaunchWatcher = require("src.infra.launch_watcher")
 local LiveLink = require("src.infra.live_link")
+local MatchSound = require("src.infra.match_sound")
+local MatchSoundSettings = require("src.infra.match_sound_settings")
 local Presence = require("src.infra.presence")
 local RankCatalog = require("src.infra.rank_catalog")
 local RoomCreator = require("src.infra.room_creator")
 local RoomFlow = require("src.infra.room_flow")
+local MatchAlert = require("src.app.match_alert")
 local Matchmaking = require("src.app.matchmaking")
 local ReplayViewer = require("src.app.replay_viewer")
 local Session = require("src.app.session")
@@ -18,6 +21,7 @@ local UpdateGate = require("src.app.update_gate")
 local Hud = require("src.presentation.hud")
 local RankSlide = require("src.presentation.rank_slide")
 local UpdateNotice = require("src.presentation.update_notice")
+local SoundPicker = require("src.presentation.sound_picker")
 local Window = require("src.presentation.window")
 
 local M = {}
@@ -170,6 +174,21 @@ function M.build(env)
 		update_gate = update_gate,
 	})
 
+	local sound_settings = MatchSoundSettings.new(env.config)
+	local match_sound = MatchSound.new({ fs = env.fs, sound = env.sound })
+	local match_alert = MatchAlert.new({
+		settings = sound_settings,
+		player = match_sound,
+		warn = env.warn,
+	})
+	local sound_picker = SoundPicker.new({
+		fs = env.fs,
+		extensions = match_sound:supported_extensions(),
+		on_chosen = function(path)
+			match_alert:choose(path)
+		end,
+	})
+
 	local matchmaking = Matchmaking.new({
 		live_link = live_link,
 		protocol = live_protocol,
@@ -177,6 +196,7 @@ function M.build(env)
 		ui = env.ui,
 		log = env.log,
 		time = env.time,
+		match_alert = match_alert,
 		has_match = function(match_id)
 			return session:is_current_match(match_id)
 		end,
@@ -202,6 +222,9 @@ function M.build(env)
 	local window = Window.new(session, hud, {
 		replay_viewer = replay_viewer,
 		matchmaking = matchmaking,
+		match_alert = match_alert,
+		sound_settings = sound_settings,
+		sound_picker = sound_picker,
 		rank_slide = rank_slide,
 		live_link = live_link,
 		ui = env.ui,
@@ -225,6 +248,9 @@ function M.build(env)
 		im_release = im_release,
 		update_notice = update_notice,
 		update_gate = update_gate,
+		match_alert = match_alert,
+		sound_settings = sound_settings,
+		sound_picker = sound_picker,
 		matchmaking = matchmaking,
 		presence = presence,
 		tracker = tracker,
@@ -254,6 +280,7 @@ function M.start(env)
 		app.update_gate:on_frame()
 		app.session:on_frame()
 		app.live_link:on_frame()
+		app.sound_picker:on_frame()
 		app.rank_slide:on_frame()
 	end)
 

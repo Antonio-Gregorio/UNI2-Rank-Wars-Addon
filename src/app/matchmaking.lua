@@ -48,6 +48,7 @@ function Matchmaking:init(deps)
 	self.ui = deps.ui
 	self.log = deps.log
 	self.time = deps.time
+	self.match_alert = deps.match_alert
 	self.take_link = deps.take_link
 	-- Optional: asks to update the IM before accepting.
 	self.update_gate = deps.update_gate
@@ -173,6 +174,9 @@ function Matchmaking:on_found(msg)
 	if not same_match then
 		self.status = offer.you_accepted and "accepted" or "found"
 		self.ui.set_open("rank_wars", true)
+		if not offer.you_accepted and self.match_alert then
+			self.match_alert:play()
+		end
 		local notice
 		if offer.you_accepted then
 			notice = offer.opponent ~= ""
